@@ -42,15 +42,19 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+# B008: FastAPI の File()/Form() を引数の既定値に書くのは公式の書き方
+# B905: 長さの違う列を意図して zip する箇所がある
+ignore = ["B008", "B905"]
 
 # クリーンアーキテクチャの依存ルールを機械的に守る
 [tool.importlinter]
 root_package = "stem_tab"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Layers: interfaces -> container -> infrastructure -> application -> domain"

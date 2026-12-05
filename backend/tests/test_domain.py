@@ -2,7 +2,14 @@ import pytest
 
 from stem_tab.domain.errors import InvalidStateTransition, InvalidTuning
 from stem_tab.domain.job import Job, JobStatus, StemType
-from stem_tab.domain.music import PRESET_TUNINGS, Instrument, Note, Tuning, midi_to_name, name_to_midi
+from stem_tab.domain.music import (
+    PRESET_TUNINGS,
+    Instrument,
+    Note,
+    Tuning,
+    midi_to_name,
+    name_to_midi,
+)
 from stem_tab.domain.services.fingering import FingeringService
 from stem_tab.domain.services.tab_renderer import render_ascii
 
