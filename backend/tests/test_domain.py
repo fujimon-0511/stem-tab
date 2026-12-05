@@ -12,6 +12,7 @@ from stem_tab.domain.music import (
 )
 from stem_tab.domain.services.fingering import FingeringService
 from stem_tab.domain.services.tab_renderer import render_ascii
+from stem_tab.domain.tablature import Tablature, TabNote
 
 GUITAR = Tuning.standard(Instrument.GUITAR)
 BASS = Tuning.standard(Instrument.BASS)
@@ -30,10 +31,21 @@ def test_tuning_validation():
     assert Tuning.from_names(["E4", "B3", "G3", "D3", "A2", "E2"]) .strings == GUITAR.strings
 
 
-def test_open_strings_are_preferred_for_open_notes():
-    notes = [Note(p, i * 0.5, 0.4) for i, p in enumerate([40, 45, 50, 55, 59, 64])]
+def test_every_note_maps_to_its_pitch():
+    notes = [Note(p, i * 0.5, 0.4) for i, p in enumerate([40, 45, 50, 55, 59, 64, 76])]
     tab = FingeringService().arrange(notes, GUITAR)
-    assert [(n.string, n.fret) for n in tab.notes] == [(6, 0), (5, 0), (4, 0), (3, 0), (2, 0), (1, 0)]
+    assert len(tab.notes) == len(notes)
+    for n in tab.notes:
+        assert GUITAR.strings[n.string - 1] + n.fret == n.pitch
+    assert (tab.notes[0].string, tab.notes[0].fret) == (6, 0)  # E2 は 6 弦開放しかない
+
+
+def test_melody_stays_below_twelfth_fret_when_possible():
+    # A4 C5 D5 C5 A4 G4 E4 G4 A4: 1〜2 弦の 3〜10 フレットで弾ける。
+    # 以前の重みでは 12〜15 フレットまで跳んでいた
+    notes = [Note(p, i * 0.25, 0.2) for i, p in enumerate([69, 72, 74, 72, 69, 67, 64, 67, 69])]
+    tab = FingeringService().arrange(notes, GUITAR)
+    assert max(n.fret for n in tab.notes) <= 10
 
 
 def test_scale_stays_in_one_position():
@@ -66,7 +78,7 @@ def test_bass_and_alternate_tunings():
 
 
 def test_ascii_render_places_notes_on_grid():
-    tab = FingeringService().arrange([Note(40, 0, 0.1), Note(45, 0.125, 0.1)], GUITAR, tempo_bpm=120)
+    tab = Tablature(GUITAR, (TabNote(6, 0, 0.0, 0.1, 40), TabNote(5, 0, 0.125, 0.1, 45)), tempo_bpm=120)
     text = render_ascii(tab)
     lines = text.splitlines()
     assert lines[0].startswith("e|") and lines[5].startswith("E|")

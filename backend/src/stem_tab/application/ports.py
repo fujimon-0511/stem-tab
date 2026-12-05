@@ -27,7 +27,9 @@ class Transcriber(Protocol):
 
     name: str
 
-    def transcribe(self, audio: Path) -> list[Note]: ...
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
+        """pitch_range: (最低音, 最高音) の MIDI 番号。楽器の音域外の音を拾わないために使う。"""
+        ...
 
 
 class AudioAnalyzer(Protocol):

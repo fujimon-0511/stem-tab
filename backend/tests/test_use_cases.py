@@ -9,7 +9,8 @@ from stem_tab.domain.music import PRESET_TUNINGS, Instrument, Note
 
 
 def test_pipeline_with_fakes(make_container):
-    c = make_container(transcriber=FakeTranscriber([Note(40, 0, 0.5), Note(45, 0.5, 0.5)]),
+    # E2 と F2 はどちらも 6 弦でしか弾けない（運指の重みに左右されない）
+    c = make_container(transcriber=FakeTranscriber([Note(40, 0, 0.5), Note(41, 0.5, 0.5)]),
                        analyzer=FakeAnalyzer())
     job = c.submit_job.execute("song.wav", io.BytesIO(b"RIFF"), Instrument.GUITAR)
     job = c.get_job.execute(job.id)
@@ -17,7 +18,7 @@ def test_pipeline_with_fakes(make_container):
     assert job.status == JobStatus.COMPLETED
     assert job.stems.keys() == {StemType.MIX}
     assert job.analysis.tempo_bpm == 120.0
-    assert [(n.string, n.fret) for n in job.tablature.notes] == [(6, 0), (5, 0)]
+    assert [(n.string, n.fret) for n in job.tablature.notes] == [(6, 0), (6, 1)]
 
 
 def test_failure_is_recorded(make_container):

@@ -70,7 +70,8 @@ class ProcessJob:
 
             self._step(job, JobStatus.TRANSCRIBING)
             stem = job.stem_for_transcription()
-            job.record_notes(stem, self.transcriber.transcribe(stems[stem]))
+            pitch_range = (job.tuning.lowest, job.tuning.highest)
+            job.record_notes(stem, self.transcriber.transcribe(stems[stem], pitch_range))
 
             self._step(job, JobStatus.ARRANGING)
             tempo = job.analysis.tempo_bpm if job.analysis else None

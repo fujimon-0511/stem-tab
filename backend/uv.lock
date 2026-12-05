@@ -3543,6 +3543,9 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+eval = [
+    { name = "mir-eval" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3568,6 +3571,7 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.5" },
 ]
+eval = [{ name = "mir-eval", specifier = ">=0.7" }]
 
 [[package]]
 name = "submitit"

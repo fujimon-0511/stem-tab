@@ -52,6 +52,10 @@ dev = [
     "ruff>=0.5",
     "import-linter>=2.0",
 ]
+# 精度評価（scripts/eval_guitarset.py）用
+eval = [
+    "mir-eval>=0.7",
+]
 
 [build-system]
 requires = ["hatchling"]

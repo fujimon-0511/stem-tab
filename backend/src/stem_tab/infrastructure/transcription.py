@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from stem_tab.domain.music import Note
+from stem_tab.domain.services.note_cleanup import NoteCleanup
 
 
 def read_wav_mono(path: Path) -> tuple[np.ndarray, int]:
@@ -45,10 +46,12 @@ class NaivePitchTranscriber:
         self.min_duration = min_duration
         self.silence = 10 ** (silence_db / 20)
 
-    def transcribe(self, audio: Path) -> list[Note]:
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
         signal, rate = read_wav_mono(audio)
-        pitches = self._track(signal, rate)
-        return self._segment(pitches, self.hop / rate)
+        notes = self._segment(self._track(signal, rate), self.hop / rate)
+        if pitch_range:
+            notes = [n for n in notes if pitch_range[0] <= n.pitch <= pitch_range[1]]
+        return notes
 
     def _track(self, x: np.ndarray, rate: int) -> list[int | None]:
         min_lag, max_lag = int(rate / self.fmax), int(rate / self.fmin)
@@ -92,22 +95,52 @@ class NaivePitchTranscriber:
 
 
 class BasicPitchTranscriber:
-    """Spotify Basic Pitch (https://github.com/spotify/basic-pitch) で多声の採譜を行う。"""
+    """Spotify Basic Pitch (https://github.com/spotify/basic-pitch) で多声の採譜を行う。
+
+    しきい値と後処理の既定値は GuitarSet で探索した値（scripts/eval_guitarset.py）。
+    探索に使っていない 100 曲で、F 値 0.77 → 0.81 を確認している。
+    """
 
     name = "basic_pitch"
 
-    def __init__(self, onset_threshold: float = 0.5, frame_threshold: float = 0.3,
-                 min_note_ms: float = 80) -> None:
+    def __init__(self, onset_threshold: float = 0.6, frame_threshold: float = 0.4,
+                 min_note_ms: float = 80, pitch_range: tuple[int, int] | None = None,
+                 cleanup: NoteCleanup | None = NoteCleanup()) -> None:
         self.onset_threshold = onset_threshold
         self.frame_threshold = frame_threshold
         self.min_note_ms = min_note_ms
+        self.pitch_range = pitch_range
+        self.cleanup = cleanup
+        self._model = None
 
-    def transcribe(self, audio: Path) -> list[Note]:
-        from basic_pitch.inference import predict  # 重いので使うときだけ読み込む
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
+        # 重いので使うときだけ読み込む
+        from basic_pitch import ICASSP_2022_MODEL_PATH
+        from basic_pitch.inference import Model, run_inference
 
-        _, _, events = predict(str(audio), onset_threshold=self.onset_threshold,
-                               frame_threshold=self.frame_threshold,
-                               minimum_note_length=self.min_note_ms)
-        return [Note(pitch=int(pitch), start=float(start), duration=float(end - start),
-                     velocity=int(min(127, max(1, amp * 127))))
-                for start, end, pitch, amp, *_ in events]
+        if self._model is None:
+            self._model = Model(ICASSP_2022_MODEL_PATH)
+        return self.notes_from_model_output(run_inference(audio, self._model), pitch_range)
+
+    def notes_from_model_output(self, output: dict, pitch_range: tuple[int, int] | None = None) -> list[Note]:
+        """モデルの出力（音高ごとの確率）からノート列を作る。しきい値の調整はここだけで済む。"""
+        from basic_pitch.constants import AUDIO_SAMPLE_RATE, FFT_HOP
+        from basic_pitch.note_creation import model_output_to_notes
+
+        low, high = pitch_range or self.pitch_range or (None, None)
+        hz = lambda midi: 440.0 * 2 ** ((midi - 69) / 12)  # noqa: E731
+        _, events = model_output_to_notes(
+            output,
+            onset_thresh=self.onset_threshold,
+            frame_thresh=self.frame_threshold,
+            min_note_len=int(round(self.min_note_ms / 1000 * AUDIO_SAMPLE_RATE / FFT_HOP)),
+            # 半音の半分だけ外側まで許す（音程の揺れで範囲外にならないように）
+            min_freq=hz(low - 0.5) if low is not None else None,
+            max_freq=hz(high + 0.5) if high is not None else None,
+            include_pitch_bends=False,
+        )
+        notes = [Note(pitch=int(pitch), start=float(start), duration=float(end - start),
+                      velocity=int(min(127, max(1, amp * 127))))
+                 for start, end, pitch, amp, *_ in events]
+        notes.sort(key=lambda n: (n.start, n.pitch))
+        return self.cleanup.apply(notes) if self.cleanup else notes

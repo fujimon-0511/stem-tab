@@ -35,7 +35,7 @@ class FakeTranscriber:
     def __init__(self, notes: list[Note]) -> None:
         self.notes = notes
 
-    def transcribe(self, audio: Path) -> list[Note]:
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
         return list(self.notes)
 
 
@@ -49,7 +49,7 @@ class FakeAnalyzer:
 class BrokenTranscriber:
     name = "broken"
 
-    def transcribe(self, audio: Path) -> list[Note]:
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
         raise RuntimeError("model crashed")
 
 
