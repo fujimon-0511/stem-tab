@@ -14,6 +14,7 @@ build/
 # Env / secrets
 .env
 .env.*
+!.env.mock
 
 # Audio & model outputs
 data/
@@ -30,3 +31,4 @@ separated/
 Thumbs.db
 .vscode/
 .idea/
+!frontend/.env.mock
