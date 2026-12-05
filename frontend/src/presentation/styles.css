@@ -73,3 +73,19 @@ progress.failed { accent-color: var(--danger); }
 .tab-cell span:not(:empty) { background: var(--card); line-height: 18px; }
 .tab-cell.current { background-color: var(--highlight); }
 .tab-cell.current span:not(:empty) { background: var(--highlight); }
+
+/* パートの切り替え */
+.part-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.part-tabs button { background: transparent; color: var(--text); border: 1px solid transparent; border-bottom: none;
+  border-radius: 8px 8px 0 0; display: inline-flex; gap: 6px; align-items: baseline; }
+.part-tabs button.on { background: var(--card); border-color: var(--line); color: var(--accent); font-weight: 600; }
+.part-tabs small { color: var(--muted); font-weight: normal; font-size: 11px; }
+
+/* ピアノロール */
+.roll-scroll { overflow-x: auto; }
+.roll svg { display: block; }
+.roll-grid { stroke: var(--line); }
+.roll-label { fill: var(--muted); font-size: 10px; }
+.roll-note { fill: var(--accent); cursor: pointer; }
+.roll-note:hover { fill: var(--text); }
+.roll-playhead { stroke: var(--danger); stroke-width: 1.5; }

@@ -11,7 +11,7 @@ from typing import BinaryIO, Protocol
 
 from stem_tab.domain.analysis import AnalysisResult
 from stem_tab.domain.job import Job, StemType
-from stem_tab.domain.music import Note
+from stem_tab.domain.music import Note, Sensitivity
 
 
 class StemSeparator(Protocol):
@@ -27,8 +27,13 @@ class Transcriber(Protocol):
 
     name: str
 
-    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
-        """pitch_range: (最低音, 最高音) の MIDI 番号。楽器の音域外の音を拾わないために使う。"""
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None,
+                   sensitivity: Sensitivity = Sensitivity.NORMAL) -> list[Note]:
+        """pitch_range: (最低音, 最高音) の MIDI 番号。楽器の音域外の音を拾わないために使う。
+
+        同じ音声で sensitivity だけ変えて呼び直すことがあるため、
+        重い推論の結果は実装側で使い回してよい。
+        """
         ...
 
 

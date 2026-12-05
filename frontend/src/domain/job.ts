@@ -1,4 +1,4 @@
-import type { Instrument, Tuning } from './music'
+import type { Instrument, Sensitivity, Tuning } from './music'
 import type { Tablature } from './tablature'
 
 export type StemType = 'vocals' | 'drums' | 'bass' | 'guitar' | 'piano' | 'other' | 'mix'
@@ -17,17 +17,33 @@ export interface Analysis {
   key: string | null
 }
 
+export interface PlainNote {
+  pitch: number
+  start: number
+  duration: number
+}
+
+/** 1 つのパートの採譜結果。instrument があるパートだけタブ譜を持つ。 */
+export interface Part {
+  stem: StemType
+  instrument: Instrument | null
+  sensitivity: Sensitivity
+  tuning: Tuning | null
+  noteCount: number
+  /** タブ譜にしないパートの音（ピアノロール表示用） */
+  notes: PlainNote[] | null
+  tablature: Tablature | null
+}
+
 export interface Job {
   id: string
   sourceFilename: string
   instrument: Instrument
   status: JobStatus
-  tuning: Tuning
   stems: StemType[]
   analysis: Analysis | null
-  transcribedStem: StemType | null
-  noteCount: number
-  tablature: Tablature | null
+  mainPart: StemType | null
+  parts: Part[]
   error: string | null
   createdAt: Date
 }
@@ -62,4 +78,11 @@ export function isFinished(job: Pick<Job, 'status'>): boolean {
 export function progressOf(status: JobStatus): number {
   if (status === 'failed') return 1
   return PIPELINE.indexOf(status) / (PIPELINE.length - 1)
+}
+
+const PART_ORDER: StemType[] = ['guitar', 'bass', 'vocals', 'piano', 'other', 'mix']
+
+/** 画面に並べる順（ギター → ベース → 歌 → …）。 */
+export function orderedParts(job: Pick<Job, 'parts'>): Part[] {
+  return [...job.parts].sort((a, b) => PART_ORDER.indexOf(a.stem) - PART_ORDER.indexOf(b.stem))
 }

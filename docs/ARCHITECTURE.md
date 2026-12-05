@@ -54,7 +54,7 @@ src/stem_tab/
 │       └── tab_renderer.py # ASCII タブ譜生成
 ├── application/
 │   ├── ports.py            # StemSeparator, Transcriber, ... の Protocol
-│   └── use_cases.py        # SubmitJob, ProcessJob, GetJob, RearrangeTab
+│   └── use_cases.py        # SubmitJob, ProcessJob, GetJob, UpdatePart（パートのチューニング・感度の変更）
 ├── infrastructure/         # ポートの実装（AI・保存・実行方式）
 ├── interfaces/
 │   ├── api/                # FastAPI ルーター・スキーマ

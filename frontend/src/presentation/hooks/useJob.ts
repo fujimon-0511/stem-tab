@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Capabilities, SubmitOptions } from '../../application/ports'
+import type { Capabilities, PartChange, SubmitOptions } from '../../application/ports'
 import { watchJob } from '../../application/watchJob'
-import type { Job } from '../../domain/job'
+import type { Job, StemType } from '../../domain/job'
 import { useGateway } from '../gatewayContext'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -48,13 +48,18 @@ export function useJob() {
     [gateway],
   )
 
-  const changeTuning = useCallback(
-    async (preset: string) => {
+  const [updating, setUpdating] = useState(false)
+
+  const updatePart = useCallback(
+    async (stem: StemType, change: PartChange) => {
       if (!job) return
+      setUpdating(true)
       try {
-        setJob(await gateway.changeTuning(job.id, preset))
+        setJob(await gateway.updatePart(job.id, stem, change))
       } catch (e) {
         setError(message(e))
+      } finally {
+        setUpdating(false)
       }
     },
     [gateway, job],
@@ -67,5 +72,5 @@ export function useJob() {
     setBusy(false)
   }, [])
 
-  return { job, error, busy, submit, changeTuning, reset }
+  return { job, error, busy, updating, submit, updatePart, reset }
 }

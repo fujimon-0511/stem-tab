@@ -1,24 +1,28 @@
 import { useCallback, useState } from 'react'
+import { orderedParts, type StemType } from '../domain/job'
 import { useGateway } from './gatewayContext'
 import { useCapabilities, useJob } from './hooks/useJob'
 import { JobStatusView } from './components/JobStatusView'
+import { PartTabs } from './components/PartTabs'
+import { PartView } from './components/PartView'
 import { StemMixer } from './components/StemMixer'
-import { TabView } from './components/TabView'
-import { TuningSelect } from './components/TuningSelect'
 import { UploadForm } from './components/UploadForm'
 
 export function App() {
   const gateway = useGateway()
   const { capabilities, error: capError } = useCapabilities()
-  const { job, error, busy, submit, changeTuning, reset } = useJob()
+  const { job, error, busy, updating, submit, updatePart, reset } = useJob()
   const [time, setTime] = useState(0)
   const [seekRequest, setSeekRequest] = useState<{ time: number; id: number }>()
-  const [tuningPreset, setTuningPreset] = useState<string | null>(null)
+  const [selected, setSelected] = useState<StemType | null>(null)
 
   const onTime = useCallback((t: number) => setTime(t), [])
-  const urlOf = useCallback((stem: Parameters<typeof gateway.stemUrl>[1]) => gateway.stemUrl(job!.id, stem), [gateway, job])
+  const onSeek = useCallback((t: number) => setSeekRequest({ time: t, id: Date.now() }), [])
+  const urlOf = useCallback((stem: StemType) => gateway.stemUrl(job!.id, stem), [gateway, job])
 
   const completed = job?.status === 'completed'
+  const parts = job ? orderedParts(job) : []
+  const current = parts.find((p) => p.stem === (selected ?? job?.mainPart)) ?? parts[0]
 
   return (
     <main>
@@ -42,23 +46,18 @@ export function App() {
           {completed && job.stems.length > 0 && (
             <StemMixer key={job.id} stems={job.stems} urlOf={urlOf} onTime={onTime} seekRequest={seekRequest} />
           )}
-          {completed && job.tablature && (
+          {completed && current && (
             <>
-              <div className="row">
-                <TuningSelect
-                  presets={capabilities?.tuningPresets ?? {}}
-                  instrument={job.instrument}
-                  value={tuningPreset ?? `${job.instrument}-standard`}
-                  onChange={(p) => {
-                    setTuningPreset(p)
-                    changeTuning(p)
-                  }}
-                />
-              </div>
-              <TabView
-                tab={job.tablature}
+              <PartTabs parts={parts} value={current.stem} onChange={setSelected} />
+              <PartView
+                key={current.stem}
+                part={current}
+                presets={capabilities?.tuningPresets ?? {}}
+                sensitivities={capabilities?.sensitivities ?? ['strict', 'normal', 'sensitive']}
+                updating={updating}
                 currentTime={time}
-                onSeek={(t) => setSeekRequest({ time: t, id: Date.now() })}
+                onChange={(change) => updatePart(current.stem, change)}
+                onSeek={onSeek}
               />
             </>
           )}
@@ -66,7 +65,7 @@ export function App() {
             className="secondary"
             onClick={() => {
               reset()
-              setTuningPreset(null)
+              setSelected(null)
               setTime(0)
             }}
           >

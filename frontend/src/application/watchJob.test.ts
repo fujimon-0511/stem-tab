@@ -13,7 +13,8 @@ describe('watchJob', () => {
     })
     expect(done?.status).toBe('completed')
     expect(seen.at(-1)).toBe('completed')
-    expect(done?.tablature?.notes.length).toBeGreaterThan(0)
+    expect(done?.parts.find((p) => p.stem === 'guitar')?.tablature?.notes.length).toBeGreaterThan(0)
+    expect(done?.parts.find((p) => p.stem === 'bass')?.tuning?.strings).toHaveLength(5)
   })
 
   it('stops when aborted', async () => {

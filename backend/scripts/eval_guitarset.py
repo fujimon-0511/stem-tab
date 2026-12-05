@@ -20,16 +20,16 @@ import itertools
 import json
 import random
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import mir_eval
 import numpy as np
 
-from stem_tab.domain.music import Instrument, Note, Tuning
+from stem_tab.domain.music import Instrument, Note, Sensitivity, Tuning
 from stem_tab.domain.services.fingering import FingeringService
 from stem_tab.domain.services.note_cleanup import NoteCleanup
-from stem_tab.infrastructure.transcription import BasicPitchTranscriber
+from stem_tab.infrastructure.transcription import SENSITIVITY_PARAMS, BasicPitchParams, BasicPitchTranscriber
 
 GUITAR = Tuning.standard(Instrument.GUITAR)
 
@@ -153,25 +153,24 @@ def main() -> None:
     model = CachedModel(args.cache)
     outputs = {tid: model.output(tid, wav) for tid, _, wav in selected}
 
-    def evaluate(transcriber: BasicPitchTranscriber) -> tuple[float, float, float]:
+    def evaluate(params: BasicPitchParams, pitch_range: tuple[int, int] | None) -> tuple[float, float, float]:
         scores = [transcription_scores([r.note for r in refs[tid]],
-                                       transcriber.notes_from_model_output(outputs[tid]))
+                                       BasicPitchTranscriber.notes_from_model_output(outputs[tid], pitch_range,
+                                                                                     params))
                   for tid in refs]
         return tuple(statistics.mean(s[i] for s in scores) for i in range(3))  # type: ignore[return-value]
 
     guitar_range = (GUITAR.lowest, GUITAR.highest)
-    old = {"onset_threshold": 0.5, "frame_threshold": 0.3, "min_note_ms": 80}
-    variants = {
-        "以前の設定": BasicPitchTranscriber(**old, cleanup=None),
-        "+ 音域制限": BasicPitchTranscriber(**old, pitch_range=guitar_range, cleanup=None),
-        "+ 音域 + 途切れ結合": BasicPitchTranscriber(**old, pitch_range=guitar_range,
-                                               cleanup=NoteCleanup(merge_gap=0.03, ghost_ratio=0)),
-        "+ 音域 + 倍音除去(0.8)": BasicPitchTranscriber(**old, pitch_range=guitar_range,
-                                               cleanup=NoteCleanup(merge_gap=0, ghost_ratio=0.8)),
-        "現在の既定値": BasicPitchTranscriber(pitch_range=guitar_range),
+    old = SENSITIVITY_PARAMS[Sensitivity.SENSITIVE]  # 以前の既定値と同じ
+    variants: dict[str, tuple[BasicPitchParams, tuple[int, int] | None]] = {
+        "以前の設定": (old, None),
+        "+ 音域制限": (old, guitar_range),
+        "+ 音域 + 途切れ結合": (replace(old, cleanup=NoteCleanup(merge_gap=0.03, ghost_ratio=0)), guitar_range),
+        "+ 音域 + 倍音除去(0.8)": (replace(old, cleanup=NoteCleanup()), guitar_range),
+        **{f"感度: {s.value}": (SENSITIVITY_PARAMS[s], guitar_range) for s in Sensitivity},
     }
-    for label, t in variants.items():
-        p, r, f = evaluate(t)
+    for label, (params, rng) in variants.items():
+        p, r, f = evaluate(params, rng)
         print(f"採譜 {label:<24}: 適合率 {p:.3f} / 再現率 {r:.3f} / F 値 {f:.3f}")
 
     if args.grid:
@@ -179,9 +178,8 @@ def main() -> None:
         results = []
         for onset, frame, min_ms in itertools.product((0.4, 0.5, 0.6, 0.7), (0.3, 0.4, 0.5, 0.6),
                                                       (50, 80, 120)):
-            t = BasicPitchTranscriber(onset_threshold=onset, frame_threshold=frame, min_note_ms=min_ms,
-                                      pitch_range=guitar_range, cleanup=cleanup)
-            results.append((evaluate(t), onset, frame, min_ms))
+            params = BasicPitchParams(onset, frame, min_ms, cleanup)
+            results.append((evaluate(params, guitar_range), onset, frame, min_ms))
         results.sort(key=lambda x: -x[0][2])
         for (p, r, f), onset, frame, min_ms in results[:8]:
             print(f"  onset={onset} frame={frame} min_ms={min_ms}: P {p:.3f} R {r:.3f} F {f:.3f}")

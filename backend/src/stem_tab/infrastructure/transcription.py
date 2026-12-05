@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import wave
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from stem_tab.domain.music import Note
+from stem_tab.domain.music import Note, Sensitivity
 from stem_tab.domain.services.note_cleanup import NoteCleanup
 
 
@@ -46,7 +47,8 @@ class NaivePitchTranscriber:
         self.min_duration = min_duration
         self.silence = 10 ** (silence_db / 20)
 
-    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None,
+                   sensitivity: Sensitivity = Sensitivity.NORMAL) -> list[Note]:
         signal, rate = read_wav_mono(audio)
         notes = self._segment(self._track(signal, rate), self.hop / rate)
         if pitch_range:
@@ -94,46 +96,72 @@ class NaivePitchTranscriber:
         return notes
 
 
+
+@dataclass(frozen=True)
+class BasicPitchParams:
+    onset_threshold: float  # 音の始まりとみなす確率
+    frame_threshold: float  # 鳴り続けているとみなす確率
+    min_note_ms: float  # これより短い音は捨てる
+    cleanup: NoteCleanup | None = None
+
+
+# 感度ごとの設定。GuitarSet で探索した結果（scripts/eval_guitarset.py）から選んだ。
+# 探索に使っていない 100 曲で、標準は 適合率 0.84 / 再現率 0.81 / F 値 0.81。
+SENSITIVITY_PARAMS: dict[Sensitivity, BasicPitchParams] = {
+    Sensitivity.STRICT: BasicPitchParams(0.7, 0.5, 50, NoteCleanup()),  # 適合率 0.86 / 再現率 0.80
+    Sensitivity.NORMAL: BasicPitchParams(0.6, 0.4, 80, NoteCleanup()),
+    # 以前の既定値。適合率 0.71 / 再現率 0.86
+    Sensitivity.SENSITIVE: BasicPitchParams(0.5, 0.3, 80, None),
+}
+
+
 class BasicPitchTranscriber:
     """Spotify Basic Pitch (https://github.com/spotify/basic-pitch) で多声の採譜を行う。
 
-    しきい値と後処理の既定値は GuitarSet で探索した値（scripts/eval_guitarset.py）。
-    探索に使っていない 100 曲で、F 値 0.77 → 0.81 を確認している。
+    モデルの推論結果（音高ごとの確率）は音声ファイルの隣に保存して使い回す。
+    感度やチューニングを変えたときは、しきい値の当て直しだけで済む（数秒）。
     """
 
     name = "basic_pitch"
 
-    def __init__(self, onset_threshold: float = 0.6, frame_threshold: float = 0.4,
-                 min_note_ms: float = 80, pitch_range: tuple[int, int] | None = None,
-                 cleanup: NoteCleanup | None = NoteCleanup()) -> None:
-        self.onset_threshold = onset_threshold
-        self.frame_threshold = frame_threshold
-        self.min_note_ms = min_note_ms
-        self.pitch_range = pitch_range
-        self.cleanup = cleanup
+    def __init__(self, params: dict[Sensitivity, BasicPitchParams] | None = None) -> None:
+        self.params = params or SENSITIVITY_PARAMS
         self._model = None
 
-    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None) -> list[Note]:
+    def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None,
+                   sensitivity: Sensitivity = Sensitivity.NORMAL) -> list[Note]:
+        return self.notes_from_model_output(self._model_output(audio), pitch_range, self.params[sensitivity])
+
+    def _model_output(self, audio: Path) -> dict[str, np.ndarray]:
+        cache = audio.with_name(f".{audio.name}.basic-pitch.npz")
+        if cache.exists() and cache.stat().st_mtime >= audio.stat().st_mtime:
+            with np.load(cache) as data:
+                return {k: data[k] for k in data.files}
+
         # 重いので使うときだけ読み込む
         from basic_pitch import ICASSP_2022_MODEL_PATH
         from basic_pitch.inference import Model, run_inference
 
         if self._model is None:
             self._model = Model(ICASSP_2022_MODEL_PATH)
-        return self.notes_from_model_output(run_inference(audio, self._model), pitch_range)
+        output = run_inference(audio, self._model)
+        np.savez_compressed(cache, **output)
+        return output
 
-    def notes_from_model_output(self, output: dict, pitch_range: tuple[int, int] | None = None) -> list[Note]:
+    @staticmethod
+    def notes_from_model_output(output: dict, pitch_range: tuple[int, int] | None = None,
+                                params: BasicPitchParams = SENSITIVITY_PARAMS[Sensitivity.NORMAL]) -> list[Note]:
         """モデルの出力（音高ごとの確率）からノート列を作る。しきい値の調整はここだけで済む。"""
         from basic_pitch.constants import AUDIO_SAMPLE_RATE, FFT_HOP
         from basic_pitch.note_creation import model_output_to_notes
 
-        low, high = pitch_range or self.pitch_range or (None, None)
+        low, high = pitch_range or (None, None)
         hz = lambda midi: 440.0 * 2 ** ((midi - 69) / 12)  # noqa: E731
         _, events = model_output_to_notes(
             output,
-            onset_thresh=self.onset_threshold,
-            frame_thresh=self.frame_threshold,
-            min_note_len=int(round(self.min_note_ms / 1000 * AUDIO_SAMPLE_RATE / FFT_HOP)),
+            onset_thresh=params.onset_threshold,
+            frame_thresh=params.frame_threshold,
+            min_note_len=int(round(params.min_note_ms / 1000 * AUDIO_SAMPLE_RATE / FFT_HOP)),
             # 半音の半分だけ外側まで許す（音程の揺れで範囲外にならないように）
             min_freq=hz(low - 0.5) if low is not None else None,
             max_freq=hz(high + 0.5) if high is not None else None,
@@ -142,5 +170,7 @@ class BasicPitchTranscriber:
         notes = [Note(pitch=int(pitch), start=float(start), duration=float(end - start),
                       velocity=int(min(127, max(1, amp * 127))))
                  for start, end, pitch, amp, *_ in events]
+        if low is not None and high is not None:
+            notes = [n for n in notes if low <= n.pitch <= high]
         notes.sort(key=lambda n: (n.start, n.pitch))
-        return self.cleanup.apply(notes) if self.cleanup else notes
+        return params.cleanup.apply(notes) if params.cleanup else notes

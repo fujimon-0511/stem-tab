@@ -1,6 +1,7 @@
 import { useState, type DragEvent, type FormEvent } from 'react'
 import type { Capabilities, SubmitOptions } from '../../application/ports'
-import type { Instrument } from '../../domain/music'
+import type { Instrument, Sensitivity } from '../../domain/music'
+import { SensitivitySelect } from './SensitivitySelect'
 import { TuningSelect } from './TuningSelect'
 
 interface Props {
@@ -15,6 +16,7 @@ export function UploadForm({ capabilities, disabled, onSubmit }: Props) {
   const [file, setFile] = useState<File | null>(null)
   const [instrument, setInstrument] = useState<Instrument>('guitar')
   const [tuning, setTuning] = useState('guitar-standard')
+  const [sensitivity, setSensitivity] = useState<Sensitivity>('normal')
   const [dragging, setDragging] = useState(false)
 
   const pickInstrument = (value: Instrument) => {
@@ -31,7 +33,7 @@ export function UploadForm({ capabilities, disabled, onSubmit }: Props) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (file) onSubmit(file, { instrument, tuningPreset: tuning })
+    if (file) onSubmit(file, { instrument, tuningPreset: tuning, sensitivity })
   }
 
   return (
@@ -55,8 +57,8 @@ export function UploadForm({ capabilities, disabled, onSubmit }: Props) {
       </label>
 
       <div className="row">
-        <label>
-          楽器
+        <label title="分離したギター・ベース・歌などはすべて採譜します。ここで選んだパートを最初に表示します">
+          メインの楽器
           <select value={instrument} onChange={(e) => pickInstrument(e.target.value as Instrument)}>
             {(capabilities?.instruments ?? ['guitar', 'bass']).map((i) => (
               <option key={i} value={i}>
@@ -70,6 +72,11 @@ export function UploadForm({ capabilities, disabled, onSubmit }: Props) {
           instrument={instrument}
           value={tuning}
           onChange={setTuning}
+        />
+        <SensitivitySelect
+          options={capabilities?.sensitivities ?? ['strict', 'normal', 'sensitive']}
+          value={sensitivity}
+          onChange={setSensitivity}
         />
         <button type="submit" disabled={!file || disabled}>
           解析する

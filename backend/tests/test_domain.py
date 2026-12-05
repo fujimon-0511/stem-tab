@@ -6,6 +6,7 @@ from stem_tab.domain.music import (
     PRESET_TUNINGS,
     Instrument,
     Note,
+    Sensitivity,
     Tuning,
     midi_to_name,
     name_to_midi,
@@ -71,10 +72,16 @@ def test_out_of_range_notes_are_reported():
     assert [n.pitch for n in tab.unplayable] == [20]
 
 
-def test_bass_and_alternate_tunings():
-    tab = FingeringService().arrange([Note(26, 0, 0.5)], PRESET_TUNINGS["bass-drop-d"])
+def test_bass_is_five_string_by_default():
+    assert BASS.string_names() == ["G", "D", "A", "E", "B"]
+    tab = FingeringService().arrange([Note(23, 0, 0.5)], BASS)  # B0
+    assert (tab.notes[0].string, tab.notes[0].fret) == (5, 0)
+
+
+def test_four_string_bass_presets():
+    tab = FingeringService().arrange([Note(26, 0, 0.5)], PRESET_TUNINGS["bass-4-drop-d"])
     assert (tab.notes[0].string, tab.notes[0].fret) == (4, 0)
-    assert FingeringService().arrange([Note(26, 0, 0.5)], BASS).unplayable
+    assert FingeringService().arrange([Note(26, 0, 0.5)], PRESET_TUNINGS["bass-4-standard"]).unplayable
 
 
 def test_ascii_render_places_notes_on_grid():
@@ -92,15 +99,22 @@ def test_job_state_machine():
     job.advance_to(JobStatus.SEPARATING)
     with pytest.raises(InvalidStateTransition):
         job.advance_to(JobStatus.PENDING)
-    job.attach_stems({StemType.GUITAR: "a", StemType.BASS: "b"})
-    assert job.stem_for_transcription() == StemType.GUITAR
+    job.attach_stems({StemType.GUITAR: "a", StemType.BASS: "b", StemType.DRUMS: "d"})
+    assert job.main_stem == StemType.GUITAR
+    assert set(job.parts) == {StemType.GUITAR, StemType.BASS}
+    with pytest.raises(InvalidStateTransition):  # 完了前は設定を変えられない
+        job.change_part(StemType.GUITAR, sensitivity=Sensitivity.STRICT)
     job.fail("boom")
     assert job.status == JobStatus.FAILED
     with pytest.raises(InvalidStateTransition):
         job.advance_to(JobStatus.ANALYZING)
 
 
-def test_stem_preference_falls_back_to_mix():
-    job = Job.create("song.wav", Instrument.BASS)
+def test_unseparated_mix_becomes_main_instrument():
+    job = Job.create("song.wav", Instrument.BASS, sensitivity=Sensitivity.SENSITIVE)
     job.attach_stems({StemType.MIX: "m"})
-    assert job.stem_for_transcription() == StemType.MIX
+    part = job.parts[StemType.MIX]
+    assert job.main_stem == StemType.MIX
+    assert part.instrument == Instrument.BASS and part.tuning == BASS
+    assert part.pitch_range == (23, 43 + 24)
+    assert part.sensitivity == Sensitivity.SENSITIVE
