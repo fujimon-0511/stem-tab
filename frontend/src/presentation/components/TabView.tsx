@@ -13,7 +13,8 @@ interface Props {
  * alphaTab などの描画ライブラリに替えるときは、このコンポーネントだけを差し替える。
  */
 export function TabView({ tab, currentTime, onSeek }: Props) {
-  const lines = useMemo(() => layoutTab(tab), [tab])
+  // 16 分音符 16 マス × 3 小節で画面幅（最大 1100px）に収まる
+  const lines = useMemo(() => layoutTab(tab, { barsPerLine: 3 }), [tab])
   const labels = stringLabels(tab.tuning)
   const current = currentTime === undefined ? -1 : cellAt(currentTime, tab.tempoBpm)
 

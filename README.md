@@ -43,7 +43,8 @@ uv run lint-imports          # 層の依存ルールのチェック
 uv run uvicorn stem_tab.interfaces.api.main:app --reload --port 8000
 ```
 
-AI モデルを使う場合（数 GB。GPU がなくても CPU で動くが、1 曲数分かかる）:
+AI モデルを使う場合（PyTorch は CPU 版、Basic Pitch は ONNX Runtime で動かす設定。
+目安: 16 コア CPU で 3 分半の曲が約 2 分、30 秒の曲が約 20 秒）:
 
 ```bash
 sudo apt install ffmpeg      # mp3 などの読み込みに必要
