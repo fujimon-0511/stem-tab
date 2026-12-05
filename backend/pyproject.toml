@@ -1,0 +1,71 @@
+[project]
+name = "stem-tab"
+version = "0.1.0"
+description = "AI で音源をパート分離・解析し、タブ譜に変換するバックエンド"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart>=0.0.9",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+# 本番相当の AI アダプタ。重い（数 GB）ので必要なときだけ入れる
+ai = [
+    "demucs>=4.0.1",
+    "basic-pitch>=0.3",
+    "librosa>=0.10",
+    "soundfile>=0.12",
+]
+
+[project.scripts]
+stem-tab = "stem_tab.interfaces.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "ruff>=0.5",
+    "import-linter>=2.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stem_tab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+# クリーンアーキテクチャの依存ルールを機械的に守る
+[tool.importlinter]
+root_package = "stem_tab"
+
+[[tool.importlinter.contracts]]
+name = "Layers: interfaces -> container -> infrastructure -> application -> domain"
+type = "layers"
+layers = [
+    "stem_tab.interfaces",
+    "stem_tab.container",
+    "stem_tab.infrastructure",
+    "stem_tab.application",
+    "stem_tab.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain has no third-party dependencies"
+type = "forbidden"
+source_modules = ["stem_tab.domain"]
+forbidden_modules = ["fastapi", "numpy", "pydantic", "demucs", "basic_pitch", "librosa"]

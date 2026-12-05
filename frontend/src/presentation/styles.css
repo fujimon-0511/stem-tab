@@ -1,0 +1,75 @@
+:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --text: #1d2330;
+  --muted: #6b7280;
+  --line: #d9dde3;
+  --accent: #2563eb;
+  --danger: #c0392b;
+  --highlight: #fde68a;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111418;
+    --card: #1b2027;
+    --text: #e6e8eb;
+    --muted: #9aa3ae;
+    --line: #333a44;
+    --accent: #60a5fa;
+    --highlight: #5b4a12;
+  }
+}
+
+body { margin: 0; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 16px; }
+h1 { margin: 0; font-size: 22px; }
+.mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; color: var(--muted); }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.spread { justify-content: space-between; }
+.grow { flex: 1; width: 100%; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.error { color: var(--danger); white-space: pre-wrap; }
+.note { color: var(--muted); margin: 0; }
+
+label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.secondary { background: transparent; color: var(--accent); justify-self: start; }
+.mixer button { background: transparent; color: var(--text); padding: 2px 8px; }
+.mixer button.on { background: var(--accent); color: #fff; }
+.mixer .row > button { background: var(--accent); color: #fff; }
+
+.dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 32px; justify-content: center; cursor: pointer; }
+.dropzone.dragging { border-color: var(--accent); }
+
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+progress.failed { accent-color: var(--danger); }
+.badge { font-size: 13px; padding: 2px 8px; border-radius: 99px; background: var(--line); }
+.badge.completed { background: #16a34a; color: #fff; }
+.badge.failed { background: var(--danger); color: #fff; }
+
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+
+.mixer table { width: 100%; border-collapse: collapse; }
+.mixer td { padding: 4px 6px; white-space: nowrap; }
+.mixer td:first-child { width: 6em; }
+.mixer td.grow input { width: 100%; }
+
+/* タブ譜: 各マスは弦の数だけ縦に並んだ数字 */
+.tab { overflow-x: auto; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 13px; }
+.tab-line { display: flex; margin-bottom: 18px; }
+.tab-labels, .tab-cell { display: grid; grid-auto-rows: 18px; }
+.tab-labels { padding-right: 4px; color: var(--muted); }
+.tab-bar { display: flex; border-left: 1px solid var(--text); border-right: 1px solid var(--text); margin-right: -1px; }
+.tab-cell { min-width: 18px; text-align: center; cursor: pointer;
+  background: repeating-linear-gradient(to bottom, transparent 0 8px, var(--line) 8px 9px, transparent 9px 18px); }
+.tab-cell span:not(:empty) { background: var(--card); line-height: 18px; }
+.tab-cell.current { background-color: var(--highlight); }
+.tab-cell.current span:not(:empty) { background: var(--highlight); }

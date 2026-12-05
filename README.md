@@ -13,13 +13,63 @@ AI で楽曲を解析・パート分離し、最終的にギター／ベース�
 | 5 | タブ譜変換 | MIDI の音を弦・フレットに割り当て、タブ譜として表示・書き出し |
 | 6 | 練習機能 | パートごとのミュート／ソロ、テンポ変更、キー変更、ループ再生 |
 
-## 構成（予定）
+## 構成
 
 ```
 stem-tab/
-├── backend/    # Python (FastAPI) — 音声処理・AI 推論
-├── frontend/   # Web UI — 再生プレイヤー、タブ譜表示
+├── backend/    # Python + FastAPI — 音声処理・AI 推論（クリーンアーキテクチャ）
+├── frontend/   # React + TypeScript + Vite — 再生ミキサー、タブ譜表示
 └── docs/       # 設計ドキュメント
 ```
 
-詳細は [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) を参照。
+設計の考え方と差し替え方法は [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) を参照。
+
+## 開発環境の準備
+
+バックエンドは WSL (Ubuntu) で、フロントエンドは Windows / WSL どちらの Node.js でも動きます。
+
+### バックエンド（WSL）
+
+```bash
+# 初回のみ: uv（Python とパッケージの管理ツール）を入れる
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+cd backend
+# 仮想環境は WSL 側に置く（/mnt/c 上だと遅いため）
+export UV_PROJECT_ENVIRONMENT=~/.venvs/stem-tab
+uv sync                      # 軽量版（AI ライブラリなし）
+uv run pytest                # テスト
+uv run lint-imports          # 層の依存ルールのチェック
+uv run uvicorn stem_tab.interfaces.api.main:app --reload --port 8000
+```
+
+AI モデルを使う場合（数 GB。GPU がなくても CPU で動くが、1 曲数分かかる）:
+
+```bash
+sudo apt install ffmpeg      # mp3 などの読み込みに必要
+uv sync --extra ai
+export STEM_TAB_SEPARATOR=demucs STEM_TAB_TRANSCRIBER=basic_pitch STEM_TAB_ANALYZER=librosa
+uv run uvicorn stem_tab.interfaces.api.main:app --port 8000
+```
+
+CLI でも試せます: `uv run stem-tab process song.wav --instrument guitar`
+
+### フロントエンド
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 （/api はバックエンドの 8000 番へ転送）
+npm run dev:mock   # バックエンドなしで画面だけ確認
+npm test           # テスト
+npm run lint       # 層の依存ルールを含むチェック
+```
+
+## 現在の状況（MVP）
+
+- [x] アップロード → パート分離 → テンポ・キー推定 → 採譜 → タブ譜、の一連の流れ
+- [x] 運指推定（手の移動が少なくなる弦・フレットを自動選択）、チューニング変更
+- [x] パートごとのミュート／ソロ／音量、再生速度変更、タブ譜クリックで頭出し
+- [ ] ジョブの永続化（現在はサーバー再起動で消える）
+- [ ] コード進行の推定、ループ再生、キー変更
+- [ ] Guitar Pro / MusicXML への書き出し
