@@ -40,15 +40,33 @@
 
 ## 2. 初回の準備（一度だけ）
 
-> **このパソコンでは、以下はすべて完了しています。** 別のパソコンで使うときだけ必要です。
+使うパソコンごとに、最初に一度だけ次の準備が必要です。すでに入っているものは飛ばして構いません。
+「確認方法」のコマンドを実行してバージョンなどが表示されれば、入っています。
 
 | 必要なもの | 確認方法 | 入れ方 |
 |---|---|---|
-| WSL（Ubuntu） | PowerShell で `wsl -l -v` | `wsl --install`（再起動が必要） |
+| WSL（Ubuntu） | PowerShell で `wsl -l -v` | PowerShell で `wsl --install`（再起動が必要） |
 | Node.js 20 以上 | PowerShell で `node --version` | https://nodejs.org から LTS 版 |
 | uv（Python 管理ツール） | Ubuntu で `~/.local/bin/uv --version` | Ubuntu で `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | ffmpeg | Ubuntu で `ffmpeg -version` | Ubuntu で `sudo apt update && sudo apt install -y ffmpeg` |
-| このリポジトリ | — | `git clone https://github.com/fujimon-0511/stem-tab.git` |
+| このリポジトリ | — | 下の「リポジトリの取得」を参照 |
+
+- 「Ubuntu で」と書いたコマンドは、スタートメニューの **Ubuntu** を開いた画面（または PowerShell で `wsl` と入力した後）で実行します
+- WSL に Linux を複数入れている場合は、`wsl -l -v` で **Ubuntu の行に `*`（既定）** が付いているか確認してください。
+  付いていなければ `wsl --set-default <Ubuntu の名前>`（例: `wsl --set-default Ubuntu`）で既定にします。`start.cmd` は既定の Linux でバックエンドを動かします
+
+### リポジトリの取得
+
+好きな場所にダウンロードして構いません。以下は「ドキュメント」フォルダに置く例です（PowerShell で実行）。
+
+```powershell
+cd ~\Documents
+git clone https://github.com/fujimon-0511/stem-tab.git
+```
+
+`git` が入っていない場合は、GitHub のページの **Code → Download ZIP** でダウンロードして展開しても使えます。
+
+> フォルダの場所（パス）に **スペースや `'`（アポストロフィ）を含まない場所** を選ぶと、トラブルを避けられます。
 
 AI ライブラリ（約 2〜3 GB）は、初回起動時に自動でインストールされます。初回だけ数分かかります。
 
@@ -58,7 +76,7 @@ AI ライブラリ（約 2〜3 GB）は、初回起動時に自動でインス�
 
 ### 起動
 
-1. エクスプローラーで `stem-tab` フォルダを開く（このパソコンでは `C:\Users\fujim\dev\stem-tab`）
+1. エクスプローラーで、ダウンロードした `stem-tab` フォルダを開く（例: `C:\Users\<ユーザー名>\Documents\stem-tab`）
 2. **`start.cmd` をダブルクリック**
 3. 黒いウィンドウが 2 つ開きます（閉じないでください）
    - `stem-tab backend` … AI の処理担当
@@ -257,17 +275,17 @@ uv run python scripts/eval_guitarset.py --data ~/datasets/guitarset --skip 60 --
 uv run python scripts/eval_guitarset.py --data ~/datasets/guitarset --fingering-only     # 運指だけ（全曲）
 ```
 
-GuitarSet は https://zenodo.org/records/3371780 の `annotation.zip` と `audio_mono-mic.zip` を `~/datasets/guitarset` に展開して使います（CC BY 4.0）。
+GuitarSet は https://zenodo.org/records/3371780 の `annotation.zip` と `audio_mono-mic.zip` を展開して使います（CC BY 4.0）。上の例では Ubuntu の `~/datasets/guitarset` に置いていますが、別の場所に置いた場合は `--data` の値をそのフォルダに変えてください。
 
 ---
 
 ## 8. よくある質問（Q&A）
 
 **Q. どのくらい時間がかかりますか？**
-A. このパソコン（GPU なし、CPU 16 コア）では、3 分半の曲で約 2 分、30 秒の曲で約 20 秒です。NVIDIA の GPU があるパソコンなら数倍速くなります。
+A. パソコンの性能によって変わります。参考として、GPU なし・CPU 16 コアのパソコンでは、3 分半の曲で約 2 分、30 秒の曲で約 20 秒でした。CPU のコア数が少ないパソコンでは、これより時間がかかります。NVIDIA の GPU があるパソコンなら数倍速くなります。
 
 **Q. インターネットに曲が送られますか？**
-A. いいえ。処理はすべてこのパソコンの中で行います。初回に AI のモデルをダウンロードするときだけインターネットを使います。
+A. いいえ。処理はすべて、お使いのパソコンの中で行います。初回に AI のモデルをダウンロードするときだけインターネットを使います。
 
 **Q. タブ譜が実際の演奏と違います。**
 A. AI の推定なので間違いが出ます。特に、歪んだギターの和音、速いフレーズ、ほかの楽器と同じ音域で鳴っている部分は外れやすいです。
@@ -329,7 +347,9 @@ A. 自分で持っている曲を、自分の練習のために使う範囲に�
 ## 10. 曲ファイルとデータの扱い
 
 - アップロードした曲と、分離したパートの音声は、WSL の **`~/stem-tab-data/jobs/`** に保存されます
-  （Windows のエクスプローラーでは `\\wsl$\Ubuntu\home\<ユーザー名>\stem-tab-data`）
+  （Windows のエクスプローラーでは `\\wsl$\<Ubuntu の名前>\home\<Ubuntu のユーザー名>\stem-tab-data`。
+  例: `\\wsl$\Ubuntu\home\taro\stem-tab-data`。Ubuntu の名前は PowerShell の `wsl -l -v` で、ユーザー名は Ubuntu の `whoami` で確認できます。
+  Ubuntu で `explorer.exe ~/stem-tab-data` と入力すると、このフォルダを直接開けます）
 - 自動では消えません。容量が気になったら、このフォルダの中身を消してください（1 曲あたり約 250 MB）
 - これらのファイルは Git の管理対象外なので、GitHub には上がりません
 
@@ -340,7 +360,8 @@ A. 自分で持っている曲を、自分の練習のために使う範囲に�
 画面を使わずに、Ubuntu のターミナルでタブ譜をテキストとして出力できます。ギターとベースのタブ譜を順に出力し、ほかのパートは音の数だけを表示します。
 
 ```bash
-cd /mnt/c/Users/fujim/dev/stem-tab/backend
+# stem-tab を置いたフォルダの backend に移動（Windows のパスは wslpath で WSL 用に変換できます）
+cd "$(wslpath 'C:\Users\<ユーザー名>\Documents\stem-tab')/backend"
 export UV_PROJECT_ENVIRONMENT=~/.venvs/stem-tab
 uv run stem-tab process 曲.wav --instrument guitar \
   --separator demucs --transcriber basic_pitch --analyzer librosa > タブ譜.txt

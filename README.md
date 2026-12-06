@@ -37,7 +37,7 @@ stem-tab/
 # 初回のみ: uv（Python とパッケージの管理ツール）を入れる
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-cd backend
+cd backend   # リポジトリを置いたフォルダの backend（例: cd "$(wslpath 'C:\path\to\stem-tab')/backend"）
 # 仮想環境は WSL 側に置く（/mnt/c 上だと遅いため）
 export UV_PROJECT_ENVIRONMENT=~/.venvs/stem-tab
 uv sync                      # 軽量版（AI ライブラリなし）
@@ -47,7 +47,7 @@ uv run uvicorn stem_tab.interfaces.api.main:app --reload --port 8000
 ```
 
 AI モデルを使う場合（PyTorch は CPU 版、Basic Pitch は ONNX Runtime で動かす設定。
-目安: 16 コア CPU で 3 分半の曲が約 2 分、30 秒の曲が約 20 秒）:
+参考: GPU なし・16 コア CPU のパソコンで 3 分半の曲が約 2 分、30 秒の曲が約 20 秒。性能により変わります）:
 
 ```bash
 sudo apt install ffmpeg      # mp3 などの読み込みに必要
