@@ -24,6 +24,8 @@ ai = [
     "setuptools<81",
     "librosa>=0.10",
     "soundfile>=0.12",
+    # 歌詞の認識（Whisper の高速版。初回にモデル約 1.5GB をダウンロードする）
+    "faster-whisper>=1.0",
 ]
 
 # PyTorch は CPU 版を使う（GPU 版は数 GB 大きい）。

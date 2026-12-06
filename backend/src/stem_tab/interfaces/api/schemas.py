@@ -6,9 +6,11 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from stem_tab.domain.analysis import AnalysisResult
 from stem_tab.domain.job import Job, JobStatus, Part, StemType
 from stem_tab.domain.music import Instrument, Sensitivity, Tuning, midi_to_name
-from stem_tab.domain.services.tab_renderer import render_ascii
+from stem_tab.domain.services.beat_grid import BeatGrid
+from stem_tab.domain.services.tab_renderer import render_ascii, song_duration
 from stem_tab.domain.tablature import Tablature
 
 
@@ -40,14 +42,14 @@ class TablatureOut(BaseModel):
     ascii: str
 
     @classmethod
-    def of(cls, tab: Tablature) -> TablatureOut:
+    def of(cls, tab: Tablature, analysis: AnalysisResult | None = None) -> TablatureOut:
         return cls(
             tuning=TuningOut.of(tab.tuning),
             tempo_bpm=tab.tempo_bpm,
             notes=[TabNoteOut(string=n.string, fret=n.fret, start=n.start,
                               duration=n.duration, pitch=n.pitch) for n in tab.notes],
             unplayable_count=len(tab.unplayable),
-            ascii=render_ascii(tab),
+            ascii=render_ascii(tab, analysis),
         )
 
 
@@ -67,7 +69,7 @@ class PartOut(BaseModel):
     tablature: TablatureOut | None
 
     @classmethod
-    def of(cls, part: Part, include_detail: bool = True) -> PartOut:
+    def of(cls, part: Part, include_detail: bool = True, analysis: AnalysisResult | None = None) -> PartOut:
         return cls(
             stem=part.stem,
             instrument=part.instrument,
@@ -76,7 +78,7 @@ class PartOut(BaseModel):
             note_count=len(part.notes),
             notes=[NoteOut(pitch=n.pitch, start=n.start, duration=n.duration) for n in part.notes]
             if include_detail and not part.has_tab else None,
-            tablature=TablatureOut.of(part.tablature) if include_detail and part.tablature else None,
+            tablature=TablatureOut.of(part.tablature, analysis) if include_detail and part.tablature else None,
         )
 
 
@@ -89,9 +91,53 @@ class PartIn(BaseModel):
     sensitivity: Sensitivity | None = None
 
 
+class ChordOut(BaseModel):
+    start: float
+    end: float
+    label: str
+
+
+class LyricOut(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
+class GridOut(BaseModel):
+    """タブ譜の目盛り。拍と拍の間を subdivision 等分したものが 1 マス。"""
+
+    beats: list[float] = Field(description="拍の時刻（秒）。最初は 0 秒以前の小節頭、最後は曲の終わり以降")
+    bar_starts: list[int] = Field(description="小節頭になる拍の番号")
+    subdivision: int
+
+    @classmethod
+    def of(cls, grid: BeatGrid) -> GridOut:
+        return cls(beats=[round(b, 4) for b in grid.beats], bar_starts=list(grid.bar_starts),
+                   subdivision=grid.subdivision)
+
+
 class AnalysisOut(BaseModel):
     tempo_bpm: float | None
     key: str | None
+    grid: GridOut
+    chords: list[ChordOut]
+    lyrics: list[LyricOut]
+
+    @classmethod
+    def of(cls, job: Job) -> AnalysisOut | None:
+        a = job.analysis
+        if a is None:
+            return None
+        duration = max([a.duration or 0.0] + [song_duration(p.tablature, a) for p in job.parts.values()
+                                               if p.tablature] + [p.notes[-1].end for p in job.parts.values()
+                                                                  if p.notes])
+        return cls(
+            tempo_bpm=a.tempo_bpm,
+            key=a.key,
+            grid=GridOut.of(BeatGrid.build(a, duration)),
+            chords=[ChordOut(start=c.start, end=c.end, label=c.label) for c in a.chords],
+            lyrics=[LyricOut(start=w.start, end=w.end, text=w.text) for w in a.lyrics],
+        )
 
 
 class JobOut(BaseModel):
@@ -104,6 +150,7 @@ class JobOut(BaseModel):
     main_part: StemType | None = Field(description="最初に表示するパート")
     parts: list[PartOut]
     error: str | None
+    can_reprocess: bool = Field(description="元音源が残っていて、再解析できるか")
     created_at: datetime
     updated_at: datetime
 
@@ -115,11 +162,11 @@ class JobOut(BaseModel):
             instrument=job.instrument,
             status=job.status,
             stems=list(job.stems),
-            analysis=AnalysisOut(tempo_bpm=job.analysis.tempo_bpm, key=job.analysis.key)
-            if job.analysis else None,
+            analysis=AnalysisOut.of(job) if include_detail else None,  # 一覧では重い中身を省く
             main_part=job.main_stem,
-            parts=[PartOut.of(p, include_detail) for p in job.parts.values()],
+            parts=[PartOut.of(p, include_detail, job.analysis) for p in job.parts.values()],
             error=job.error,
+            can_reprocess=job.is_finished and job.source is not None,
             created_at=job.created_at,
             updated_at=job.updated_at,
         )
@@ -129,6 +176,8 @@ class CapabilitiesOut(BaseModel):
     separator: str
     transcriber: str
     analyzer: str
+    bass_transcriber: str
+    lyrics: str
     instruments: list[Instrument]
     sensitivities: list[Sensitivity]
     tuning_presets: dict[str, TuningOut]

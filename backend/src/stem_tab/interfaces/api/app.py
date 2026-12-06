@@ -39,6 +39,8 @@ def _router(c: Container) -> APIRouter:
             separator=c.separator.name,
             transcriber=c.transcriber.name,
             analyzer=c.analyzer.name,
+            bass_transcriber=(c.bass_transcriber or c.transcriber).name,
+            lyrics=c.lyrics.name if c.lyrics else "none",
             instruments=list(Instrument),
             sensitivities=list(Sensitivity),
             tuning_presets={k: TuningOut.of(t) for k, t in PRESET_TUNINGS.items()},
@@ -63,6 +65,11 @@ def _router(c: Container) -> APIRouter:
     def get_job(job_id: str) -> JobOut:
         return JobOut.of(c.get_job.execute(job_id))
 
+    @r.post("/jobs/{job_id}/reprocess", response_model=JobOut, status_code=202)
+    def reprocess_job(job_id: str) -> JobOut:
+        """保存してある元音源から、パート分離からやり直す。"""
+        return JobOut.of(c.reprocess_job.execute(job_id))
+
     @r.put("/jobs/{job_id}/parts/{stem}", response_model=JobOut)
     def update_part(job_id: str, stem: StemType, body: PartIn) -> JobOut:
         tuning = _tuning_from(body)
@@ -72,10 +79,11 @@ def _router(c: Container) -> APIRouter:
 
     @r.get("/jobs/{job_id}/parts/{stem}/tab.txt", response_class=PlainTextResponse)
     def tab_text(job_id: str, stem: StemType) -> str:
-        part = c.get_job.execute(job_id).parts.get(stem)
+        job = c.get_job.execute(job_id)
+        part = job.parts.get(stem)
         if part is None or part.tablature is None:
             raise HTTPException(409, "このパートのタブ譜はありません")
-        return render_ascii(part.tablature)
+        return render_ascii(part.tablature, job.analysis)
 
     @r.get("/jobs/{job_id}/stems/{stem}")
     def stem_audio(job_id: str, stem: StemType) -> FileResponse:
@@ -87,6 +95,7 @@ def _router(c: Container) -> APIRouter:
 
 def create_app(container: Container | None = None) -> FastAPI:
     c = container or build_container()
+    c.recover_interrupted_jobs.execute()  # 前回止まったときに処理中だった曲を「失敗」にする
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

@@ -31,11 +31,17 @@
 
 ```
 音源アップロード
+  └─▶ AudioConverter  動画・mp3 などから WAV を取り出す (ffmpeg)
   └─▶ StemSeparator   パート分離        (Demucs / Passthrough)
-        └─▶ AudioAnalyzer テンポ・キー推定 (librosa / なし)
-        └─▶ Transcriber   音声 → ノート列  (Basic Pitch / 簡易ピッチ検出)
+        └─▶ AudioAnalyzer テンポ・拍・小節頭・キー・コード (librosa / なし)
+        └─▶ LyricsTranscriber 歌詞と歌う時刻 (Whisper / なし)
+        └─▶ Transcriber   音声 → ノート列  (Basic Pitch / ベース専用 mono_bass / 簡易ピッチ検出)
               └─▶ FingeringService  ノート → 弦・フレット（ドメインサービス）
-                    └─▶ Tablature → ASCII / JSON で出力、フロントで描画
+                    └─▶ Tablature + BeatGrid（検出した拍から作る 16 分音符の目盛り）
+                          → ASCII / JSON で出力、フロントでコード・歌詞と一緒に描画
+
+※ 分離のあとの解析・歌詞・各パートの採譜は、互いの結果を使わないので ProcessJob が
+  スレッドで同時に実行する（既定 3 本）。job への記録はメインのスレッドだけで行う。
 ```
 
 各矢印の左側は **ポート（Protocol）** で、右側の括弧内が **アダプタ（実装）**。
@@ -51,6 +57,7 @@ src/stem_tab/
 │   ├── job.py              # Job 集約（状態遷移のルールを持つ）
 │   └── services/
 │       ├── fingering.py    # 運指推定（動的計画法）
+│       ├── beat_grid.py    # 拍の時刻 → タブ譜の目盛り（16 分音符のマス・小節）
 │       └── tab_renderer.py # ASCII タブ譜生成
 ├── application/
 │   ├── ports.py            # StemSeparator, Transcriber, ... の Protocol
@@ -72,7 +79,10 @@ src/stem_tab/
 | StemSeparator | `STEM_TAB_SEPARATOR` | `passthrough`（分離しない）, `demucs` | `passthrough` |
 | Transcriber | `STEM_TAB_TRANSCRIBER` | `naive`（numpy の単音ピッチ検出）, `basic_pitch` | `naive` |
 | AudioAnalyzer | `STEM_TAB_ANALYZER` | `none`, `librosa` | `none` |
-| JobRepository | — | `InMemoryJobRepository` | — |
+| Transcriber（ベースパートだけ） | `STEM_TAB_BASS_TRANSCRIBER` | `same`（上と同じ）, `mono_bass` | `same` |
+| LyricsTranscriber | `STEM_TAB_LYRICS` | `none`, `whisper`（モデルは `STEM_TAB_WHISPER_MODEL`、既定 `medium`） | `none` |
+| JobRepository | `STEM_TAB_REPOSITORY` | `file`（`{data_dir}/jobs/{id}/job.json` に保存。再起動後も残る）, `memory` | `file` |
+| AudioConverter | — | `FfmpegAudioConverter`（動画・mp3 などから WAV を取り出す） | — |
 | TaskRunner | — | スレッドプール | — |
 
 既定値は AI ライブラリなしで動く軽量版。`uv sync --extra ai` で AI ライブラリを入れて環境変数を切り替えると本番相当になる。
@@ -105,7 +115,7 @@ src/
 ## 今後の課題
 
 - 運指推定の精度改善（奏法・ポジション移動の好み、カポ）
-- ジョブの永続化（SQLite など）
+- ジョブの保存先を SQLite などにする（今は 1 曲 1 つの JSON ファイル。曲数が数千を超えたら検討）
 - GPU サーバーでの推論、ジョブキュー化
 - 著作権のある楽曲を扱うため、アップロード音源の保存期間・共有の扱いを決める
 - 利用するモデル・ライブラリのライセンス確認（Demucs: MIT, Basic Pitch: Apache-2.0）

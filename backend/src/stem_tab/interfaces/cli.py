@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{part.stem.value}] {len(part.notes)} 音（タブ譜なし）\n")
             continue
         print(f"[{part.stem.value}] {len(part.notes)} 音 / チューニング: {part.tuning.name}")
-        print(render_ascii(part.tablature))
+        print(render_ascii(part.tablature, job.analysis))
         print()
     return 0
 

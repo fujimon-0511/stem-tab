@@ -1,5 +1,5 @@
 import type { Instrument, Sensitivity, Tuning } from './music'
-import type { Tablature } from './tablature'
+import type { BeatGrid, ChordSpan, LyricWord, Tablature } from './tablature'
 
 export type StemType = 'vocals' | 'drums' | 'bass' | 'guitar' | 'piano' | 'other' | 'mix'
 
@@ -8,6 +8,7 @@ export type JobStatus =
   | 'separating'
   | 'analyzing'
   | 'transcribing'
+  | 'lyrics'
   | 'arranging'
   | 'completed'
   | 'failed'
@@ -15,6 +16,10 @@ export type JobStatus =
 export interface Analysis {
   tempoBpm: number | null
   key: string | null
+  /** タブ譜の目盛り（検出した拍と小節頭） */
+  grid: BeatGrid | null
+  chords: ChordSpan[]
+  lyrics: LyricWord[]
 }
 
 export interface PlainNote {
@@ -45,16 +50,19 @@ export interface Job {
   mainPart: StemType | null
   parts: Part[]
   error: string | null
+  /** 元音源が残っていて、最初からやり直せるか */
+  canReprocess: boolean
   createdAt: Date
 }
 
-const PIPELINE: JobStatus[] = ['pending', 'separating', 'analyzing', 'transcribing', 'arranging', 'completed']
+const PIPELINE: JobStatus[] = ['pending', 'separating', 'analyzing', 'transcribing', 'lyrics', 'arranging', 'completed']
 
 export const STATUS_LABELS: Record<JobStatus, string> = {
   pending: '待機中',
   separating: 'パート分離中',
-  analyzing: 'テンポ・キー解析中',
+  analyzing: 'テンポ・拍・コード解析中',
   transcribing: '採譜中',
+  lyrics: '歌詞を認識中',
   arranging: 'タブ譜を作成中',
   completed: '完了',
   failed: '失敗',

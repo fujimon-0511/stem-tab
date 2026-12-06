@@ -1,5 +1,5 @@
 import type { PartChange } from '../../application/ports'
-import { STEM_LABELS, type Part } from '../../domain/job'
+import { STEM_LABELS, type Analysis, type Part } from '../../domain/job'
 import { presetKeyOf, type Sensitivity, type Tuning } from '../../domain/music'
 import { PianoRoll } from './PianoRoll'
 import { SensitivitySelect } from './SensitivitySelect'
@@ -8,6 +8,8 @@ import { TuningSelect } from './TuningSelect'
 
 interface Props {
   part: Part
+  analysis: Analysis | null
+  follow: boolean
   presets: Record<string, Tuning>
   sensitivities: Sensitivity[]
   updating: boolean
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** 1 つのパートの表示。ギター・ベースはタブ譜、それ以外はピアノロール。 */
-export function PartView({ part, presets, sensitivities, updating, currentTime, onChange, onSeek }: Props) {
+export function PartView({ part, analysis, follow, presets, sensitivities, updating, currentTime, onChange, onSeek }: Props) {
   const tuningKey = part.instrument && part.tuning ? presetKeyOf(presets, part.instrument, part.tuning) : null
   return (
     <>
@@ -42,7 +44,7 @@ export function PartView({ part, presets, sensitivities, updating, currentTime, 
         </span>
       </div>
       {part.tablature ? (
-        <TabView tab={part.tablature} currentTime={currentTime} onSeek={onSeek} />
+        <TabView tab={part.tablature} analysis={analysis} follow={follow} currentTime={currentTime} onSeek={onSeek} />
       ) : (
         <PianoRoll notes={part.notes ?? []} currentTime={currentTime} onSeek={onSeek} />
       )}

@@ -49,7 +49,7 @@ export function UploadForm({ capabilities, disabled, onSubmit }: Props) {
       >
         <input
           type="file"
-          accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a"
+          accept="audio/*,video/mp4,video/quicktime,video/webm,.wav,.mp3,.flac,.ogg,.m4a,.aiff,.aif,.mp4,.m4v,.mov,.webm"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           hidden
         />

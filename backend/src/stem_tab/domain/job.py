@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from enum import Enum
 
-from stem_tab.domain.analysis import AnalysisResult
+from stem_tab.domain.analysis import AnalysisResult, LyricWord
 from stem_tab.domain.errors import InvalidStateTransition
 from stem_tab.domain.music import Instrument, Note, Sensitivity, Tuning
 from stem_tab.domain.tablature import Tablature
@@ -26,6 +26,7 @@ class JobStatus(str, Enum):
     SEPARATING = "separating"
     ANALYZING = "analyzing"
     TRANSCRIBING = "transcribing"
+    LYRICS = "lyrics"
     ARRANGING = "arranging"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -36,6 +37,7 @@ _PIPELINE = [
     JobStatus.SEPARATING,
     JobStatus.ANALYZING,
     JobStatus.TRANSCRIBING,
+    JobStatus.LYRICS,
     JobStatus.ARRANGING,
     JobStatus.COMPLETED,
 ]
@@ -109,6 +111,7 @@ class Job:
     stems: dict[StemType, str] = field(default_factory=dict)  # ステム → 保存キー
     analysis: AnalysisResult | None = None
     parts: dict[StemType, Part] = field(default_factory=dict)
+    source: str | None = None  # 元音源の保存キー（再解析に使う）
     error: str | None = None
     created_at: datetime = field(default_factory=_now)
     updated_at: datetime = field(default_factory=_now)
@@ -163,6 +166,11 @@ class Job:
         self.analysis = analysis
         self.updated_at = _now()
 
+    def record_lyrics(self, lyrics: list[LyricWord]) -> None:
+        base = self.analysis or AnalysisResult()
+        self.analysis = replace(base, lyrics=tuple(sorted(lyrics, key=lambda w: w.start)))
+        self.updated_at = _now()
+
     def _part(self, stem: StemType) -> Part:
         if stem not in self.parts:
             raise InvalidStateTransition(f"{stem.value} は採譜していないパートです")
@@ -196,6 +204,19 @@ class Job:
             part.sensitivity = sensitivity
         self.updated_at = _now()
         return part
+
+    def restart(self) -> None:
+        """終わったジョブを、同じ元音源・同じ設定で最初からやり直す。"""
+        if not self.is_finished:
+            raise InvalidStateTransition("処理中のジョブはやり直せません")
+        if self.source is None:
+            raise InvalidStateTransition("元の音源が残っていないため、やり直せません")
+        self.status = JobStatus.PENDING
+        self.stems = {}
+        self.analysis = None
+        self.parts = {}
+        self.error = None
+        self.updated_at = _now()
 
     def fail(self, message: str) -> None:
         if self.is_finished:

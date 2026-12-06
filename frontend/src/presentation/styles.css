@@ -7,6 +7,11 @@
   --accent: #2563eb;
   --danger: #c0392b;
   --highlight: #fde68a;
+  --chord: #b45309;
+  --sustain: rgba(37, 99, 235, 0.35);
+  --beat-line: rgba(0, 0, 0, 0.12);
+  --hover: rgba(37, 99, 235, 0.08);
+  --playing-line: rgba(253, 230, 138, 0.18);
   font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -21,6 +26,11 @@
     --line: #333a44;
     --accent: #60a5fa;
     --highlight: #5b4a12;
+    --chord: #fbbf24;
+    --sustain: rgba(96, 165, 250, 0.4);
+    --beat-line: rgba(255, 255, 255, 0.12);
+    --hover: rgba(96, 165, 250, 0.1);
+    --playing-line: rgba(91, 74, 18, 0.25);
   }
 }
 
@@ -42,7 +52,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.secondary { background: transparent; color: var(--accent); justify-self: start; }
 .mixer button { background: transparent; color: var(--text); padding: 2px 8px; }
 .mixer button.on { background: var(--accent); color: #fff; }
-.mixer .row > button { background: var(--accent); color: #fff; }
+.transport button { background: var(--accent); color: #fff; }
 
 .dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 32px; justify-content: center; cursor: pointer; }
 .dropzone.dragging { border-color: var(--accent); }
@@ -62,17 +72,36 @@ progress.failed { accent-color: var(--danger); }
 .mixer td:first-child { width: 6em; }
 .mixer td.grow input { width: 100%; }
 
-/* タブ譜: 各マスは弦の数だけ縦に並んだ数字 */
-.tab { overflow-x: auto; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 13px; }
-.tab-line { display: flex; margin-bottom: 18px; }
-.tab-labels, .tab-cell { display: grid; grid-auto-rows: 18px; }
-.tab-labels { padding-right: 4px; color: var(--muted); }
-.tab-bar { display: flex; border-left: 1px solid var(--text); border-right: 1px solid var(--text); margin-right: -1px; }
-.tab-cell { min-width: 18px; text-align: center; cursor: pointer;
+/* タブ譜: 各マスは「コード / 弦の数だけの数字 / 歌詞」を縦に並べたもの。1 マス = 16 分音符 */
+.tab { overflow-x: auto; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; gap: 4px; }
+.tab-line { display: flex; padding: 14px 6px 4px; border-radius: 8px; }
+.tab-line.playing { background: var(--playing-line); }
+.tab-labels { display: flex; flex-direction: column; padding-right: 4px; color: var(--muted); }
+.tab-labels span { height: 18px; line-height: 18px; }
+.tab-labels .lyric-slot { height: 22px; }
+.tab-bar { display: flex; position: relative; }
+.bar-number { position: absolute; top: -13px; left: 1px; font-size: 10px; color: var(--muted); }
+.tab-cell { display: flex; flex-direction: column; width: 16px; cursor: pointer; }
+.chord-slot { height: 18px; line-height: 18px; white-space: nowrap; font-family: system-ui, sans-serif;
+  font-size: 13px; font-weight: 700; color: var(--chord); position: relative; z-index: 1; }
+.lyric-slot { height: 22px; line-height: 22px; white-space: nowrap; font-family: system-ui, 'Yu Gothic UI', sans-serif;
+  font-size: 12px; position: relative; z-index: 1; }
+.strings { display: grid; grid-auto-rows: 18px; text-align: center;
   background: repeating-linear-gradient(to bottom, transparent 0 8px, var(--line) 8px 9px, transparent 9px 18px); }
-.tab-cell span:not(:empty) { background: var(--card); line-height: 18px; }
-.tab-cell.current { background-color: var(--highlight); }
-.tab-cell.current span:not(:empty) { background: var(--highlight); }
+.strings span:not(:empty) { background: var(--card); line-height: 18px; font-weight: 600; }
+/* 音を伸ばしている間は弦の線を太くする（リズムが読めるように） */
+.strings span.sustain { background: linear-gradient(to bottom, transparent 7px, var(--sustain) 7px 11px, transparent 11px); }
+/* 小節線と拍の区切り */
+.tab-bar > .tab-cell:first-of-type .strings { border-left: 1px solid var(--text); }
+.tab-line .tab-bar:last-child > .tab-cell:last-child .strings { border-right: 1px solid var(--text); }
+.tab-cell.beat .strings { box-shadow: inset 1px 0 0 var(--beat-line); }
+.tab-cell:hover .strings { background-color: var(--hover); }
+.tab-cell.current .strings, .tab-cell.current .strings span:not(:empty) { background-color: var(--highlight); }
+
+/* 再生バー: スクロールしても画面上部に残す */
+.transport { position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
+.mixer summary { cursor: pointer; color: var(--muted); }
+.mixer[open] summary { margin-bottom: 8px; }
 
 /* パートの切り替え */
 .part-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
@@ -89,3 +118,15 @@ progress.failed { accent-color: var(--danger); }
 .roll-note { fill: var(--accent); cursor: pointer; }
 .roll-note:hover { fill: var(--text); }
 .roll-playhead { stroke: var(--danger); stroke-width: 1.5; }
+
+/* 解析済みの曲の一覧 */
+.card h2 { font-size: 16px; margin: 0; }
+.history { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }
+.history-item {
+  width: 100%; display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center;
+  background: transparent; color: inherit; border: 1px solid var(--line); text-align: left;
+}
+.history-item:hover { background: var(--hover); }
+.history-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-date { color: var(--muted); }
+.job-actions { display: flex; gap: 8px; flex-wrap: wrap; }
