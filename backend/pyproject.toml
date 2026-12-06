@@ -13,11 +13,34 @@ dependencies = [
 [project.optional-dependencies]
 # 本番相当の AI アダプタ。重い（数 GB）ので必要なときだけ入れる
 ai = [
+    # torch は下の tool.uv.sources で CPU 版を指定するため直接の依存として書く
+    "torch>=2.1",
+    "torchaudio>=2.1",
     "demucs>=4.0.1",
+    # Basic Pitch は ONNX Runtime で動かす（TensorFlow は下の override で入れない）
     "basic-pitch>=0.3",
+    "onnxruntime>=1.17",
+    # Basic Pitch が使う resampy は pkg_resources を使う（setuptools 81 で削除された）
+    "setuptools<81",
     "librosa>=0.10",
     "soundfile>=0.12",
 ]
+
+# PyTorch は CPU 版を使う（GPU 版は数 GB 大きい）。
+# NVIDIA GPU のマシンでは url を https://download.pytorch.org/whl/cu121 などに変える
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv]
+# Basic Pitch が Linux で引き込む TensorFlow 2.14 は、NumPy 2 系や protobuf との相性で
+# 読み込み時に落ちる。ONNX Runtime で同じモデルが動くので TensorFlow は入れない
+override-dependencies = ["tensorflow; sys_platform == 'never'"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchaudio = [{ index = "pytorch-cpu" }]
 
 [project.scripts]
 stem-tab = "stem_tab.interfaces.cli:main"
@@ -28,6 +51,10 @@ dev = [
     "httpx>=0.27",
     "ruff>=0.5",
     "import-linter>=2.0",
+]
+# 精度評価（scripts/eval_guitarset.py）用
+eval = [
+    "mir-eval>=0.7",
 ]
 
 [build-system]

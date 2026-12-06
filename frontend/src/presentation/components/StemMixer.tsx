@@ -145,6 +145,13 @@ export function StemMixer({ stems, urlOf, onTime, seekRequest }: Props) {
                       setDuration((d) => Math.max(d, loaded))
                     }}
                     onEnded={() => setPlaying(false)}
+                    // 画面が裏に回ると requestAnimationFrame が止まるので、音声側の通知でも更新する
+                    onTimeUpdate={(e) => {
+                      if (stem !== stems[0]) return
+                      const t = e.currentTarget.currentTime
+                      setTime(t)
+                      onTime(t)
+                    }}
                   />
                 </td>
               </tr>

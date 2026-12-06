@@ -13,6 +13,8 @@ def test_capabilities(make_container):
     body = client(make_container).get("/api/capabilities").json()
     assert body["separator"] == "passthrough"
     assert "guitar-drop-d" in body["tuning_presets"]
+    assert body["tuning_presets"]["bass-standard"]["string_names"] == ["G2", "D2", "A1", "E1", "B0"]
+    assert body["sensitivities"] == ["strict", "normal", "sensitive"]
 
 
 def test_upload_and_fetch(make_container, tmp_path):
@@ -26,14 +28,20 @@ def test_upload_and_fetch(make_container, tmp_path):
 
     job = api.get(f"/api/jobs/{job_id}").json()
     assert job["status"] == "completed"
-    assert job["tablature"]["notes"][0] == {"string": 6, "fret": 0, "start": 0.0,
+    assert job["main_part"] == "mix"
+    part = job["parts"][0]
+    assert part["stem"] == "mix" and part["sensitivity"] == "normal"
+    assert part["tablature"]["notes"][0] == {"string": 6, "fret": 0, "start": 0.0,
                                             "duration": 0.5, "pitch": 40}
-    assert "E|0" in api.get(f"/api/jobs/{job_id}/tab.txt").text
+    assert "E|0" in api.get(f"/api/jobs/{job_id}/parts/mix/tab.txt").text
     assert api.get(f"/api/jobs/{job_id}/stems/mix").status_code == 200
     assert api.get(f"/api/jobs/{job_id}/stems/vocals").status_code == 404
 
-    res = api.put(f"/api/jobs/{job_id}/tuning", json={"preset": "guitar-drop-d"})
-    assert res.json()["tuning"]["name"] == "drop-d"
+    res = api.put(f"/api/jobs/{job_id}/parts/mix", json={"preset": "guitar-drop-d", "sensitivity": "strict"})
+    part = res.json()["parts"][0]
+    assert part["tuning"]["name"] == "drop-d" and part["sensitivity"] == "strict"
+    assert api.put(f"/api/jobs/{job_id}/parts/mix", json={}).status_code == 422
+    assert api.put(f"/api/jobs/{job_id}/parts/vocals", json={"sensitivity": "strict"}).status_code == 409
 
 
 def test_errors(make_container):

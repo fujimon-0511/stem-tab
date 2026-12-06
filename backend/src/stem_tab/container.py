@@ -21,8 +21,8 @@ from stem_tab.application.use_cases import (
     GetStemFile,
     ListJobs,
     ProcessJob,
-    RearrangeTab,
     SubmitJob,
+    UpdatePart,
 )
 from stem_tab.config import Settings
 from stem_tab.domain.services.fingering import FingeringService
@@ -82,8 +82,8 @@ class Container:
         return ListJobs(self.repo)
 
     @property
-    def rearrange_tab(self) -> RearrangeTab:
-        return RearrangeTab(self.repo, self.fingering)
+    def update_part(self) -> UpdatePart:
+        return UpdatePart(self.repo, self.storage, self.transcriber, self.fingering)
 
     @property
     def get_stem_file(self) -> GetStemFile:

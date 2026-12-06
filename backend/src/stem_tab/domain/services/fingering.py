@@ -16,15 +16,20 @@ from stem_tab.domain.tablature import Tablature, TabNote
 
 @dataclass(frozen=True)
 class FingeringWeights:
-    """コストの重み。値を変えると運指の好みが変わる。"""
+    """コストの重み。値を変えると運指の好みが変わる。
+
+    既定値は GuitarSet（実際の演奏者 6 人の弦・フレット付き正解データ）で探索した値。
+    演奏者 4 人分で探索し、残り 2 人分で確かめている（scripts/eval_guitarset.py）。
+    """
 
     chord_window: float = 0.03  # この秒数以内に鳴り始めた音は同時（和音）とみなす
-    max_span: int = 4  # 1 つのポジションで押さえられるフレット幅
-    fret_height: float = 0.03  # 高いフレットほど少し不利
-    high_position: float = 0.1  # 12 フレットより上の追加ペナルティ
+    max_span: int = 5  # 1 つのポジションで押さえられるフレット幅
+    fret_height: float = 0.005  # 高いフレットほど少し不利
+    high_position: float = 0.2  # 12 フレットより上の追加ペナルティ
+    open_string: float = 0.3  # 開放弦を使うコスト（ポジションを保ったまま押さえる方を好む）
     span: float = 0.4  # 指を広げる量
-    hand_move: float = 1.0  # ポジション移動
-    string_move: float = 0.15  # 弦をまたぐ移動
+    hand_move: float = 0.5  # ポジション移動
+    string_move: float = 0.3  # 弦をまたぐ移動
     max_candidates: int = 64  # 1 イベントあたりに残す候補数
 
 
@@ -112,6 +117,7 @@ class FingeringService:
             if span > self.w.max_span:
                 continue
             cost = sum(self.w.fret_height * f + self.w.high_position * max(0, f - 12)
+                       + (self.w.open_string if f == 0 else 0.0)
                        for _, f in combo) + self.w.span * span
             center = sum(fretted) / len(fretted) if fretted else None
             result.append(_Candidate(tuple(combo), cost, center,

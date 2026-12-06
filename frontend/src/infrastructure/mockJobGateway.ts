@@ -1,12 +1,13 @@
-import type { Capabilities, JobGateway, SubmitOptions } from '../application/ports'
-import type { Job, JobStatus, StemType } from '../domain/job'
-import type { Tuning } from '../domain/music'
+import type { Capabilities, JobGateway, PartChange, SubmitOptions } from '../application/ports'
+import type { Job, JobStatus, Part, PlainNote, StemType } from '../domain/job'
+import type { Sensitivity, Tuning } from '../domain/music'
 import type { TabNote } from '../domain/tablature'
 
 const PRESETS: Record<string, Tuning> = {
   'guitar-standard': { name: 'standard', strings: [64, 59, 55, 50, 45, 40], maxFret: 22 },
   'guitar-drop-d': { name: 'drop-d', strings: [64, 59, 55, 50, 45, 38], maxFret: 22 },
-  'bass-standard': { name: 'standard', strings: [43, 38, 33, 28], maxFret: 20 },
+  'bass-standard': { name: '5-string', strings: [43, 38, 33, 28, 23], maxFret: 24 },
+  'bass-4-standard': { name: '4-string', strings: [43, 38, 33, 28], maxFret: 20 },
 }
 
 const STAGES: JobStatus[] = ['pending', 'separating', 'analyzing', 'transcribing', 'arranging', 'completed']
@@ -30,7 +31,7 @@ function demoNotes(tuning: Tuning): TabNote[] {
 }
 
 /** ノート列から簡単なサイン波の WAV を作る（モックで再生を試せるように）。 */
-function synthWav(notes: TabNote[], rate = 22050): Blob {
+function synthWav(notes: PlainNote[], rate = 22050): Blob {
   const end = Math.max(...notes.map((n) => n.start + n.duration)) + 0.5
   const samples = new Int16Array(Math.ceil(end * rate))
   for (const n of notes) {
@@ -59,9 +60,13 @@ function synthWav(notes: TabNote[], rate = 22050): Blob {
   return new Blob([header, samples], { type: 'audio/wav' })
 }
 
+// 歌のデモ: A4 から下がるメロディ
+const MELODY = [69, 67, 64, 62, 64, 67, 69, 72]
+
 interface MockRecord {
   job: Job
   submittedAt: number
+  tuningPreset?: string
 }
 
 /** バックエンドなしで画面を動かすための実装。時間経過で処理が進んだように見せる。 */
@@ -80,29 +85,30 @@ export class MockJobGateway implements JobGateway {
       transcriber: 'mock',
       analyzer: 'mock',
       instruments: ['guitar', 'bass'],
+      sensitivities: ['strict', 'normal', 'sensitive'],
       tuningPresets: PRESETS,
     }
   }
 
-  async submit(file: File, { instrument, tuningPreset }: SubmitOptions): Promise<Job> {
-    const tuning = PRESETS[tuningPreset ?? `${instrument}-standard`] ?? PRESETS['guitar-standard']
+  async submit(file: File, { instrument, tuningPreset, sensitivity = 'normal' }: SubmitOptions): Promise<Job> {
     const job: Job = {
       id: crypto.randomUUID(),
       sourceFilename: file.name,
       instrument,
       status: 'pending',
-      tuning,
       stems: [],
       analysis: null,
-      transcribedStem: null,
-      noteCount: 0,
-      tablature: null,
+      mainPart: null,
+      parts: [],
       error: null,
       createdAt: new Date(),
     }
-    this.records.set(job.id, { job, submittedAt: Date.now() })
+    this.records.set(job.id, { job, submittedAt: Date.now(), tuningPreset })
+    this.sensitivity.set(job.id, sensitivity)
     return structuredClone(job)
   }
+
+  private sensitivity = new Map<string, Sensitivity>()
 
   async get(id: string): Promise<Job> {
     const record = this.records.get(id)
@@ -111,7 +117,7 @@ export class MockJobGateway implements JobGateway {
     const status = STAGES[Math.min(STAGES.length - 1, Math.floor(elapsed))]
     const job = record.job
     job.status = status
-    if (status === 'completed' && !job.tablature) this.finish(job)
+    if (status === 'completed' && job.parts.length === 0) this.finish(record)
     return structuredClone(job)
   }
 
@@ -119,29 +125,57 @@ export class MockJobGateway implements JobGateway {
     return Promise.all([...this.records.keys()].map((id) => this.get(id)))
   }
 
-  async changeTuning(id: string, preset: string): Promise<Job> {
-    const job = await this.get(id)
-    const record = this.records.get(id)!
-    record.job.tuning = PRESETS[preset] ?? job.tuning
-    this.finish(record.job)
-    return structuredClone(record.job)
+  async updatePart(id: string, stem: StemType, { tuningPreset, sensitivity }: PartChange): Promise<Job> {
+    await this.get(id)
+    const job = this.records.get(id)!.job
+    const part = job.parts.find((p) => p.stem === stem)
+    if (!part) throw new Error(`${stem} は採譜していないパートです`)
+    if (sensitivity) part.sensitivity = sensitivity
+    if (tuningPreset && part.instrument) {
+      part.tuning = PRESETS[tuningPreset] ?? part.tuning
+      const notes = demoNotes(part.tuning!)
+      part.tablature = { tuning: part.tuning!, tempoBpm: TEMPO, notes, unplayableCount: 0 }
+      part.noteCount = notes.length
+    }
+    return structuredClone(job)
   }
 
   stemUrl(id: string, stem: StemType): string {
     const key = `${id}/${stem}`
-    const job = this.records.get(id)?.job
-    if (!this.audioUrls.has(key) && job?.tablature) {
-      this.audioUrls.set(key, URL.createObjectURL(synthWav(job.tablature.notes)))
+    const part = this.records.get(id)?.job.parts.find((p) => p.stem === stem)
+    const notes = part?.tablature?.notes ?? part?.notes ?? this.records.get(id)?.job.parts[0]?.tablature?.notes
+    if (!this.audioUrls.has(key) && notes?.length) {
+      this.audioUrls.set(key, URL.createObjectURL(synthWav(notes)))
     }
     return this.audioUrls.get(key) ?? ''
   }
 
-  private finish(job: Job) {
-    const notes = demoNotes(job.tuning)
+  private finish(record: MockRecord) {
+    const job = record.job
+    const sensitivity = this.sensitivity.get(job.id) ?? 'normal'
+    const tabPart = (stem: StemType, instrument: 'guitar' | 'bass'): Part => {
+      const preset = instrument === job.instrument ? record.tuningPreset : undefined
+      const tuning = PRESETS[preset ?? `${instrument}-standard`]
+      const notes = demoNotes(tuning)
+      return {
+        stem,
+        instrument,
+        sensitivity,
+        tuning,
+        noteCount: notes.length,
+        notes: null,
+        tablature: { tuning, tempoBpm: TEMPO, notes, unplayableCount: 0 },
+      }
+    }
+    const step = 60 / TEMPO
+    const melody = MELODY.map((pitch, i) => ({ pitch, start: i * step, duration: step * 0.9 }))
     job.stems = ['vocals', 'drums', 'bass', 'guitar', 'other']
     job.analysis = { tempoBpm: TEMPO, key: 'A minor' }
-    job.transcribedStem = job.instrument
-    job.noteCount = notes.length
-    job.tablature = { tuning: job.tuning, tempoBpm: TEMPO, notes, unplayableCount: 0 }
+    job.parts = [
+      tabPart('guitar', 'guitar'),
+      tabPart('bass', 'bass'),
+      { stem: 'vocals', instrument: null, sensitivity, tuning: null, noteCount: melody.length, notes: melody, tablature: null },
+    ]
+    job.mainPart = job.instrument
   }
 }

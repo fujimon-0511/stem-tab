@@ -15,9 +15,10 @@ from stem_tab.application.ports import (
     TaskRunner,
     Transcriber,
 )
-from stem_tab.domain.job import Job, JobStatus, StemType
-from stem_tab.domain.music import Instrument, Tuning
+from stem_tab.domain.job import Job, JobStatus, Part, StemType
+from stem_tab.domain.music import Instrument, Sensitivity, Tuning
 from stem_tab.domain.services.fingering import FingeringService
+from stem_tab.domain.tablature import Tablature
 
 logger = logging.getLogger(__name__)
 
@@ -69,12 +70,16 @@ class ProcessJob:
             job.record_analysis(self.analyzer.analyze(source))
 
             self._step(job, JobStatus.TRANSCRIBING)
-            stem = job.stem_for_transcription()
-            job.record_notes(stem, self.transcriber.transcribe(stems[stem]))
+            for part in list(job.parts.values()):
+                job.record_notes(part.stem, self.transcriber.transcribe(
+                    stems[part.stem], part.pitch_range, part.sensitivity))
+                self.repo.save(job)
 
             self._step(job, JobStatus.ARRANGING)
-            tempo = job.analysis.tempo_bpm if job.analysis else None
-            job.complete(self.fingering.arrange(job.notes, job.tuning, tempo))
+            for part in job.parts.values():
+                if part.has_tab:
+                    job.record_tablature(part.stem, _arrange(self.fingering, job, part))
+            job.complete()
         except Exception as exc:  # 1 曲の失敗でサーバー全体を止めない
             logger.exception("job %s failed", job.id)
             job.fail(f"{type(exc).__name__}: {exc}")
@@ -97,31 +102,51 @@ class SubmitJob:
         self.process = process
 
     def execute(self, filename: str, data: BinaryIO, instrument: Instrument,
-                tuning: Tuning | None = None) -> Job:
+                tuning: Tuning | None = None, sensitivity: Sensitivity = Sensitivity.NORMAL) -> Job:
         if Path(filename).suffix.lower() not in SUPPORTED_EXTENSIONS:
             raise UnsupportedAudioFormat(
                 f"対応していない形式です: {filename}（対応: {', '.join(sorted(SUPPORTED_EXTENSIONS))}）"
             )
-        job = Job.create(filename, instrument, tuning)
+        job = Job.create(filename, instrument, tuning, sensitivity)
         key = self.storage.save_upload(job.id, filename, data)
         self.repo.save(job)
         self.runner.submit(lambda: self.process.execute(job.id, key))
         return job
 
 
-class RearrangeTab:
-    """採譜済みのノートを別のチューニングでタブ譜にし直す（再解析は不要）。"""
+class UpdatePart:
+    """パートのチューニングや感度を変えて作り直す。
 
-    def __init__(self, repo: JobRepository, fingering: FingeringService) -> None:
+    チューニングだけなら運指推定のやり直しで済む（一瞬）。
+    感度を変えると採譜からやり直すが、モデルの推論結果は使い回されるので数秒で済む。
+    """
+
+    def __init__(self, repo: JobRepository, storage: FileStorage, transcriber: Transcriber,
+                 fingering: FingeringService) -> None:
         self.repo = repo
+        self.storage = storage
+        self.transcriber = transcriber
         self.fingering = fingering
 
-    def execute(self, job_id: str, tuning: Tuning) -> Job:
+    def execute(self, job_id: str, stem: StemType, tuning: Tuning | None = None,
+                sensitivity: Sensitivity | None = None) -> Job:
         job = GetJob(self.repo).execute(job_id)
-        tempo = job.analysis.tempo_bpm if job.analysis else None
-        job.rearrange(tuning, self.fingering.arrange(job.notes, tuning, tempo))
+        before = job.parts[stem].sensitivity if stem in job.parts else None
+        part = job.change_part(stem, tuning, sensitivity)
+        # 音域が変わる（チューニング変更）か感度が変わったら、採譜からやり直す
+        if sensitivity not in (None, before) or tuning is not None:
+            audio = self.storage.path_of(job.stems[stem])
+            job.record_notes(stem, self.transcriber.transcribe(audio, part.pitch_range, part.sensitivity))
+        if part.has_tab:
+            job.record_tablature(stem, _arrange(self.fingering, job, part))
         self.repo.save(job)
         return job
+
+
+def _arrange(fingering: FingeringService, job: Job, part: Part) -> Tablature:
+    assert part.tuning is not None
+    tempo = job.analysis.tempo_bpm if job.analysis else None
+    return fingering.arrange(part.notes, part.tuning, tempo)
 
 
 class GetStemFile:

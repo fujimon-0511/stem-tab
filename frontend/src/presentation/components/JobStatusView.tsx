@@ -1,4 +1,4 @@
-import { STATUS_LABELS, STEM_LABELS, progressOf, type Job } from '../../domain/job'
+import { STATUS_LABELS, STEM_LABELS, orderedParts, progressOf, type Job } from '../../domain/job'
 
 export function JobStatusView({ job }: { job: Job }) {
   const failed = job.status === 'failed'
@@ -17,9 +17,11 @@ export function JobStatusView({ job }: { job: Job }) {
           <dt>キー</dt>
           <dd>{job.analysis?.key ?? '不明'}</dd>
           <dt>採譜したパート</dt>
-          <dd>{job.transcribedStem ? STEM_LABELS[job.transcribedStem] : '-'}</dd>
-          <dt>ノート数</dt>
-          <dd>{job.noteCount}</dd>
+          <dd>
+            {orderedParts(job)
+              .map((p) => `${STEM_LABELS[p.stem]} ${p.noteCount} 音`)
+              .join(' / ') || '-'}
+          </dd>
         </dl>
       )}
     </section>

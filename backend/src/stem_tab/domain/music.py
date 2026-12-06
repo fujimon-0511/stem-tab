@@ -85,9 +85,22 @@ class Tuning:
         return STANDARD_TUNINGS[instrument]
 
 
+class Sensitivity(str, Enum):
+    """採譜でどこまで音を拾うか。
+
+    厳しめ: 余計な音は少ないが、弱い音（和音の内側の音など）が抜けやすい
+    多めに拾う: 抜けは少ないが、倍音や雑音も音として出やすい
+    """
+
+    STRICT = "strict"
+    NORMAL = "normal"
+    SENSITIVE = "sensitive"
+
+
 STANDARD_TUNINGS: dict[Instrument, Tuning] = {
     Instrument.GUITAR: Tuning("standard", (64, 59, 55, 50, 45, 40), max_fret=22),
-    Instrument.BASS: Tuning("standard", (43, 38, 33, 28), max_fret=20),
+    # ベースは 5 弦（B E A D G）を標準にする
+    Instrument.BASS: Tuning("5-string", (43, 38, 33, 28, 23), max_fret=24),
 }
 
 PRESET_TUNINGS: dict[str, Tuning] = {
@@ -95,5 +108,7 @@ PRESET_TUNINGS: dict[str, Tuning] = {
     "guitar-drop-d": Tuning("drop-d", (64, 59, 55, 50, 45, 38), max_fret=22),
     "guitar-half-down": Tuning("half-step-down", (63, 58, 54, 49, 44, 39), max_fret=22),
     "bass-standard": STANDARD_TUNINGS[Instrument.BASS],
-    "bass-drop-d": Tuning("drop-d", (43, 38, 33, 26), max_fret=20),
+    "bass-half-down": Tuning("5-string-half-down", (42, 37, 32, 27, 22), max_fret=24),
+    "bass-4-standard": Tuning("4-string", (43, 38, 33, 28), max_fret=20),
+    "bass-4-drop-d": Tuning("4-string-drop-d", (43, 38, 33, 26), max_fret=20),
 }

@@ -1,5 +1,5 @@
-import type { Capabilities, JobGateway, SubmitOptions } from '../application/ports'
-import type { Job, StemType } from '../domain/job'
+import type { Capabilities, JobGateway, PartChange, SubmitOptions } from '../application/ports'
+import type { Job, Part, PlainNote, StemType } from '../domain/job'
 import type { Tuning } from '../domain/music'
 import type { Tablature } from '../domain/tablature'
 
@@ -18,17 +18,25 @@ interface TablatureDto {
   unplayable_count: number
 }
 
+interface PartDto {
+  stem: StemType
+  instrument: Part['instrument']
+  sensitivity: Part['sensitivity']
+  tuning: TuningDto | null
+  note_count: number
+  notes: PlainNote[] | null
+  tablature: TablatureDto | null
+}
+
 interface JobDto {
   id: string
   source_filename: string
   instrument: Job['instrument']
   status: Job['status']
-  tuning: TuningDto
   stems: StemType[]
   analysis: { tempo_bpm: number | null; key: string | null } | null
-  transcribed_stem: StemType | null
-  note_count: number
-  tablature: TablatureDto | null
+  main_part: StemType | null
+  parts: PartDto[]
   error: string | null
   created_at: string
 }
@@ -38,27 +46,38 @@ interface CapabilitiesDto {
   transcriber: string
   analyzer: string
   instruments: Capabilities['instruments']
+  sensitivities: Capabilities['sensitivities']
   tuning_presets: Record<string, TuningDto>
 }
 
 const toTuning = (d: TuningDto): Tuning => ({ name: d.name, strings: d.strings, maxFret: d.max_fret })
+
+const toTablature = (d: TablatureDto): Tablature => ({
+  tuning: toTuning(d.tuning),
+  tempoBpm: d.tempo_bpm,
+  notes: d.notes,
+  unplayableCount: d.unplayable_count,
+})
+
+const toPart = (d: PartDto): Part => ({
+  stem: d.stem,
+  instrument: d.instrument,
+  sensitivity: d.sensitivity,
+  tuning: d.tuning && toTuning(d.tuning),
+  noteCount: d.note_count,
+  notes: d.notes,
+  tablature: d.tablature && toTablature(d.tablature),
+})
 
 const toJob = (d: JobDto): Job => ({
   id: d.id,
   sourceFilename: d.source_filename,
   instrument: d.instrument,
   status: d.status,
-  tuning: toTuning(d.tuning),
   stems: d.stems,
   analysis: d.analysis && { tempoBpm: d.analysis.tempo_bpm, key: d.analysis.key },
-  transcribedStem: d.transcribed_stem,
-  noteCount: d.note_count,
-  tablature: d.tablature && {
-    tuning: toTuning(d.tablature.tuning),
-    tempoBpm: d.tablature.tempo_bpm,
-    notes: d.tablature.notes,
-    unplayableCount: d.tablature.unplayable_count,
-  },
+  mainPart: d.main_part,
+  parts: d.parts.map(toPart),
   error: d.error,
   createdAt: new Date(d.created_at),
 })
@@ -91,17 +110,19 @@ export class HttpJobGateway implements JobGateway {
       transcriber: d.transcriber,
       analyzer: d.analyzer,
       instruments: d.instruments,
+      sensitivities: d.sensitivities,
       tuningPresets: Object.fromEntries(
         Object.entries(d.tuning_presets).map(([k, t]) => [k, toTuning(t)]),
       ),
     }
   }
 
-  async submit(file: File, { instrument, tuningPreset }: SubmitOptions): Promise<Job> {
+  async submit(file: File, { instrument, tuningPreset, sensitivity }: SubmitOptions): Promise<Job> {
     const form = new FormData()
     form.append('file', file)
     form.append('instrument', instrument)
     if (tuningPreset) form.append('tuning', tuningPreset)
+    if (sensitivity) form.append('sensitivity', sensitivity)
     return toJob(await this.request<JobDto>('/jobs', { method: 'POST', body: form }))
   }
 
@@ -113,12 +134,12 @@ export class HttpJobGateway implements JobGateway {
     return (await this.request<JobDto[]>('/jobs')).map(toJob)
   }
 
-  async changeTuning(id: string, preset: string): Promise<Job> {
+  async updatePart(id: string, stem: StemType, { tuningPreset, sensitivity }: PartChange): Promise<Job> {
     return toJob(
-      await this.request<JobDto>(`/jobs/${encodeURIComponent(id)}/tuning`, {
+      await this.request<JobDto>(`/jobs/${encodeURIComponent(id)}/parts/${stem}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ preset }),
+        body: JSON.stringify({ preset: tuningPreset, sensitivity }),
       }),
     )
   }

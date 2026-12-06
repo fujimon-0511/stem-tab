@@ -10,12 +10,12 @@ from stem_tab.application.errors import JobNotFound, UnsupportedAudioFormat
 from stem_tab.container import Container, build_container
 from stem_tab.domain.errors import DomainError, InvalidStateTransition
 from stem_tab.domain.job import StemType
-from stem_tab.domain.music import PRESET_TUNINGS, Instrument, Tuning
+from stem_tab.domain.music import PRESET_TUNINGS, Instrument, Sensitivity, Tuning
 from stem_tab.domain.services.tab_renderer import render_ascii
-from stem_tab.interfaces.api.schemas import CapabilitiesOut, JobOut, TuningIn, TuningOut
+from stem_tab.interfaces.api.schemas import CapabilitiesOut, JobOut, PartIn, TuningOut
 
 
-def _tuning_from(data: TuningIn | None, preset: str | None = None) -> Tuning | None:
+def _tuning_from(data: PartIn | None, preset: str | None = None) -> Tuning | None:
     key = preset or (data.preset if data else None)
     if key:
         if key not in PRESET_TUNINGS:
@@ -40,40 +40,42 @@ def _router(c: Container) -> APIRouter:
             transcriber=c.transcriber.name,
             analyzer=c.analyzer.name,
             instruments=list(Instrument),
+            sensitivities=list(Sensitivity),
             tuning_presets={k: TuningOut.of(t) for k, t in PRESET_TUNINGS.items()},
         )
 
     @r.get("/jobs", response_model=list[JobOut])
     def list_jobs() -> list[JobOut]:
-        return [JobOut.of(j, include_tab=False) for j in c.list_jobs.execute()]
+        return [JobOut.of(j, include_detail=False) for j in c.list_jobs.execute()]
 
     @r.post("/jobs", response_model=JobOut, status_code=202)
     def submit_job(
         file: UploadFile = File(...),
-        instrument: Instrument = Form(Instrument.GUITAR),
-        tuning: str | None = Form(None, description="チューニングのプリセット名"),
+        instrument: Instrument = Form(Instrument.GUITAR, description="メインの楽器（最初に表示するパート）"),
+        tuning: str | None = Form(None, description="メインの楽器のチューニング（プリセット名）"),
+        sensitivity: Sensitivity = Form(Sensitivity.NORMAL),
     ) -> JobOut:
         job = c.submit_job.execute(file.filename or "upload", file.file, instrument,
-                                   _tuning_from(None, tuning))
+                                   _tuning_from(None, tuning), sensitivity)
         return JobOut.of(job)
 
     @r.get("/jobs/{job_id}", response_model=JobOut)
     def get_job(job_id: str) -> JobOut:
         return JobOut.of(c.get_job.execute(job_id))
 
-    @r.put("/jobs/{job_id}/tuning", response_model=JobOut)
-    def change_tuning(job_id: str, body: TuningIn) -> JobOut:
+    @r.put("/jobs/{job_id}/parts/{stem}", response_model=JobOut)
+    def update_part(job_id: str, stem: StemType, body: PartIn) -> JobOut:
         tuning = _tuning_from(body)
-        if tuning is None:
-            raise HTTPException(422, "preset か strings を指定してください")
-        return JobOut.of(c.rearrange_tab.execute(job_id, tuning))
+        if tuning is None and body.sensitivity is None:
+            raise HTTPException(422, "preset・strings・sensitivity のどれかを指定してください")
+        return JobOut.of(c.update_part.execute(job_id, stem, tuning, body.sensitivity))
 
-    @r.get("/jobs/{job_id}/tab.txt", response_class=PlainTextResponse)
-    def tab_text(job_id: str) -> str:
-        job = c.get_job.execute(job_id)
-        if job.tablature is None:
-            raise HTTPException(409, "タブ譜はまだできていません")
-        return render_ascii(job.tablature)
+    @r.get("/jobs/{job_id}/parts/{stem}/tab.txt", response_class=PlainTextResponse)
+    def tab_text(job_id: str, stem: StemType) -> str:
+        part = c.get_job.execute(job_id).parts.get(stem)
+        if part is None or part.tablature is None:
+            raise HTTPException(409, "このパートのタブ譜はありません")
+        return render_ascii(part.tablature)
 
     @r.get("/jobs/{job_id}/stems/{stem}")
     def stem_audio(job_id: str, stem: StemType) -> FileResponse:

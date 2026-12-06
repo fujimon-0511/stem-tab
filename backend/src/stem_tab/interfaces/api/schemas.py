@@ -6,8 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from stem_tab.domain.job import Job, JobStatus, StemType
-from stem_tab.domain.music import Instrument, Tuning, midi_to_name
+from stem_tab.domain.job import Job, JobStatus, Part, StemType
+from stem_tab.domain.music import Instrument, Sensitivity, Tuning, midi_to_name
 from stem_tab.domain.services.tab_renderer import render_ascii
 from stem_tab.domain.tablature import Tablature
 
@@ -22,12 +22,6 @@ class TuningOut(BaseModel):
     def of(cls, t: Tuning) -> TuningOut:
         return cls(name=t.name, strings=list(t.strings),
                    string_names=[midi_to_name(s) for s in t.strings], max_fret=t.max_fret)
-
-
-class TuningIn(BaseModel):
-    preset: str | None = Field(None, description="例: guitar-drop-d")
-    strings: list[str] | None = Field(None, description="1 弦から順の音名。例: ['D4','A3','F3','C3','G2','C2']")
-    max_fret: int = 22
 
 
 class TabNoteOut(BaseModel):
@@ -57,6 +51,44 @@ class TablatureOut(BaseModel):
         )
 
 
+class NoteOut(BaseModel):
+    pitch: int
+    start: float
+    duration: float
+
+
+class PartOut(BaseModel):
+    stem: StemType
+    instrument: Instrument | None = Field(description="タブ譜にする楽器。None は音の一覧だけ")
+    sensitivity: Sensitivity
+    tuning: TuningOut | None
+    note_count: int
+    notes: list[NoteOut] | None = Field(description="タブ譜にしないパートの音（一覧表示用）")
+    tablature: TablatureOut | None
+
+    @classmethod
+    def of(cls, part: Part, include_detail: bool = True) -> PartOut:
+        return cls(
+            stem=part.stem,
+            instrument=part.instrument,
+            sensitivity=part.sensitivity,
+            tuning=TuningOut.of(part.tuning) if part.tuning else None,
+            note_count=len(part.notes),
+            notes=[NoteOut(pitch=n.pitch, start=n.start, duration=n.duration) for n in part.notes]
+            if include_detail and not part.has_tab else None,
+            tablature=TablatureOut.of(part.tablature) if include_detail and part.tablature else None,
+        )
+
+
+class PartIn(BaseModel):
+    """パートの設定変更。指定した項目だけ変える。"""
+
+    preset: str | None = Field(None, description="チューニングのプリセット名。例: bass-4-standard")
+    strings: list[str] | None = Field(None, description="1 弦から順の音名。例: ['G2','D2','A1','E1','B0']")
+    max_fret: int = 22
+    sensitivity: Sensitivity | None = None
+
+
 class AnalysisOut(BaseModel):
     tempo_bpm: float | None
     key: str | None
@@ -67,30 +99,26 @@ class JobOut(BaseModel):
     source_filename: str
     instrument: Instrument
     status: JobStatus
-    tuning: TuningOut
     stems: list[StemType]
     analysis: AnalysisOut | None
-    transcribed_stem: StemType | None
-    note_count: int
-    tablature: TablatureOut | None
+    main_part: StemType | None = Field(description="最初に表示するパート")
+    parts: list[PartOut]
     error: str | None
     created_at: datetime
     updated_at: datetime
 
     @classmethod
-    def of(cls, job: Job, include_tab: bool = True) -> JobOut:
+    def of(cls, job: Job, include_detail: bool = True) -> JobOut:
         return cls(
             id=job.id,
             source_filename=job.source_filename,
             instrument=job.instrument,
             status=job.status,
-            tuning=TuningOut.of(job.tuning),
             stems=list(job.stems),
             analysis=AnalysisOut(tempo_bpm=job.analysis.tempo_bpm, key=job.analysis.key)
             if job.analysis else None,
-            transcribed_stem=job.transcribed_stem,
-            note_count=len(job.notes),
-            tablature=TablatureOut.of(job.tablature) if include_tab and job.tablature else None,
+            main_part=job.main_stem,
+            parts=[PartOut.of(p, include_detail) for p in job.parts.values()],
             error=job.error,
             created_at=job.created_at,
             updated_at=job.updated_at,
@@ -102,4 +130,5 @@ class CapabilitiesOut(BaseModel):
     transcriber: str
     analyzer: str
     instruments: list[Instrument]
+    sensitivities: list[Sensitivity]
     tuning_presets: dict[str, TuningOut]
