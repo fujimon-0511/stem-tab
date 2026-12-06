@@ -29,6 +29,9 @@ else
   fi
   "$UV" sync --extra ai
   export STEM_TAB_SEPARATOR=demucs STEM_TAB_TRANSCRIBER=basic_pitch STEM_TAB_ANALYZER=librosa
+  # ベースは単音に強い専用の採譜、歌詞は Whisper で認識する（STEM_TAB_LYRICS=none で無効）
+  export STEM_TAB_BASS_TRANSCRIBER="${STEM_TAB_BASS_TRANSCRIBER:-mono_bass}"
+  export STEM_TAB_LYRICS="${STEM_TAB_LYRICS:-whisper}"
 fi
 
 echo

@@ -13,6 +13,33 @@ def midi_to_name(midi: int) -> str:
     return f"{NOTE_NAMES[midi % 12]}{midi // 12 - 1}"
 
 
+FLAT_NAMES = ("C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B")
+# ♭ で書くのが慣習のキー（主音, 長調か）
+_FLAT_KEYS = {(5, True), (10, True), (3, True), (8, True), (1, True), (6, True),
+              (2, False), (7, False), (0, False), (5, False), (10, False), (3, False)}
+
+
+def key_prefers_flats(key: str | None) -> bool:
+    """'F major' → True（B♭ と書く）、'E minor' → False（F# と書く）。"""
+    if not key:
+        return False
+    tonic, _, mode = key.partition(" ")
+    names = NOTE_NAMES if tonic in NOTE_NAMES else FLAT_NAMES
+    if tonic not in names:
+        return False
+    return (names.index(tonic), mode != "minor") in _FLAT_KEYS
+
+
+def pitch_class_name(pc: int, flats: bool = False) -> str:
+    return (FLAT_NAMES if flats else NOTE_NAMES)[pc % 12]
+
+
+def key_name(tonic: int, major: bool) -> str:
+    """キーの表記。B♭ major のように慣習に合わせて ♭ を使う。"""
+    flats = (tonic % 12, major) in _FLAT_KEYS
+    return f"{pitch_class_name(tonic, flats)} {'major' if major else 'minor'}"
+
+
 def name_to_midi(name: str) -> int:
     """'E2' -> 40, 'C#4' -> 61"""
     name = name.strip()

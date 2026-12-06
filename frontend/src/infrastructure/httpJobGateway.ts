@@ -1,7 +1,7 @@
 import type { Capabilities, JobGateway, PartChange, SubmitOptions } from '../application/ports'
-import type { Job, Part, PlainNote, StemType } from '../domain/job'
+import type { Analysis, Job, Part, PlainNote, StemType } from '../domain/job'
 import type { Tuning } from '../domain/music'
-import type { Tablature } from '../domain/tablature'
+import type { ChordSpan, LyricWord, Tablature } from '../domain/tablature'
 
 // --- API のレスポンスの形（snake_case）。ドメインの型とはここで変換する ---
 
@@ -34,10 +34,11 @@ interface JobDto {
   instrument: Job['instrument']
   status: Job['status']
   stems: StemType[]
-  analysis: { tempo_bpm: number | null; key: string | null } | null
+  analysis: AnalysisDto | null
   main_part: StemType | null
   parts: PartDto[]
   error: string | null
+  can_reprocess?: boolean
   created_at: string
 }
 
@@ -45,10 +46,28 @@ interface CapabilitiesDto {
   separator: string
   transcriber: string
   analyzer: string
+  bass_transcriber?: string
+  lyrics?: string
   instruments: Capabilities['instruments']
   sensitivities: Capabilities['sensitivities']
   tuning_presets: Record<string, TuningDto>
 }
+
+interface AnalysisDto {
+  tempo_bpm: number | null
+  key: string | null
+  grid?: { beats: number[]; bar_starts: number[]; subdivision: number } | null
+  chords?: ChordSpan[]
+  lyrics?: LyricWord[]
+}
+
+const toAnalysis = (d: AnalysisDto): Analysis => ({
+  tempoBpm: d.tempo_bpm,
+  key: d.key,
+  grid: d.grid ? { beats: d.grid.beats, barStarts: d.grid.bar_starts, subdivision: d.grid.subdivision } : null,
+  chords: d.chords ?? [],
+  lyrics: d.lyrics ?? [],
+})
 
 const toTuning = (d: TuningDto): Tuning => ({ name: d.name, strings: d.strings, maxFret: d.max_fret })
 
@@ -75,10 +94,11 @@ const toJob = (d: JobDto): Job => ({
   instrument: d.instrument,
   status: d.status,
   stems: d.stems,
-  analysis: d.analysis && { tempoBpm: d.analysis.tempo_bpm, key: d.analysis.key },
+  analysis: d.analysis && toAnalysis(d.analysis),
   mainPart: d.main_part,
   parts: d.parts.map(toPart),
   error: d.error,
+  canReprocess: d.can_reprocess ?? false,
   createdAt: new Date(d.created_at),
 })
 
@@ -109,6 +129,8 @@ export class HttpJobGateway implements JobGateway {
       separator: d.separator,
       transcriber: d.transcriber,
       analyzer: d.analyzer,
+      bassTranscriber: d.bass_transcriber ?? d.transcriber,
+      lyrics: d.lyrics ?? 'none',
       instruments: d.instruments,
       sensitivities: d.sensitivities,
       tuningPresets: Object.fromEntries(
@@ -132,6 +154,10 @@ export class HttpJobGateway implements JobGateway {
 
   async list(): Promise<Job[]> {
     return (await this.request<JobDto[]>('/jobs')).map(toJob)
+  }
+
+  async reprocess(id: string): Promise<Job> {
+    return toJob(await this.request<JobDto>(`/jobs/${encodeURIComponent(id)}/reprocess`, { method: 'POST' }))
   }
 
   async updatePart(id: string, stem: StemType, { tuningPreset, sensitivity }: PartChange): Promise<Job> {

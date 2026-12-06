@@ -5,11 +5,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
-from stem_tab.domain.analysis import AnalysisResult
+from stem_tab.domain.analysis import AnalysisResult, LyricWord
 from stem_tab.domain.job import Job, StemType
 from stem_tab.domain.music import Note, Sensitivity
 
@@ -38,11 +38,31 @@ class Transcriber(Protocol):
 
 
 class AudioAnalyzer(Protocol):
-    """テンポ・キーなど楽曲全体の特徴を推定する。"""
+    """テンポ・拍・小節頭・キー・コード進行など楽曲全体の特徴を推定する。"""
 
     name: str
 
-    def analyze(self, audio: Path) -> AnalysisResult: ...
+    def analyze(self, audio: Path, stems: Mapping[StemType, Path] | None = None) -> AnalysisResult:
+        """stems: パート分離の結果。あればコードや小節頭の手がかりに使ってよい。"""
+        ...
+
+
+class AudioConverter(Protocol):
+    """アップロードされたファイル（動画・mp3 など）から、処理に使う WAV を用意する。"""
+
+    name: str
+
+    def to_wav(self, source: Path) -> Path:
+        """WAV のパスを返す。もともと WAV ならそのまま返してよい。"""
+        ...
+
+
+class LyricsTranscriber(Protocol):
+    """歌声から歌詞と、各語を歌っている時刻を取り出す。"""
+
+    name: str
+
+    def transcribe_lyrics(self, vocals: Path) -> list[LyricWord]: ...
 
 
 class JobRepository(Protocol):

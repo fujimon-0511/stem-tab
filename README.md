@@ -9,7 +9,7 @@ AI で楽曲を解析・パート分離し、最終的にギター／ベース�
 
 | フェーズ | 機能 | 内容 |
 |---|---|---|
-| 1 | 音源アップロード | mp3 / wav / flac などを読み込み |
+| 1 | 音源アップロード | mp3 / wav / flac などのほか、mp4 などの動画も読み込み（音声だけを取り出す） |
 | 2 | ステム分離 | ボーカル・ドラム・ベース・ギター・その他に分離 |
 | 3 | 楽曲解析 | テンポ（BPM）、拍、キー、コード進行の推定 |
 | 4 | 採譜 | 分離したパートから音高・発音タイミングを推定し MIDI 化 |
@@ -50,9 +50,10 @@ AI モデルを使う場合（PyTorch は CPU 版、Basic Pitch は ONNX Runtime
 参考: GPU なし・16 コア CPU のパソコンで 3 分半の曲が約 2 分、30 秒の曲が約 20 秒。性能により変わります）:
 
 ```bash
-sudo apt install ffmpeg      # mp3 などの読み込みに必要
+sudo apt install ffmpeg      # mp3・mp4 などの読み込みに必要
 uv sync --extra ai
 export STEM_TAB_SEPARATOR=demucs STEM_TAB_TRANSCRIBER=basic_pitch STEM_TAB_ANALYZER=librosa
+export STEM_TAB_BASS_TRANSCRIBER=mono_bass STEM_TAB_LYRICS=whisper
 uv run uvicorn stem_tab.interfaces.api.main:app --port 8000
 ```
 
@@ -76,6 +77,8 @@ npm run lint       # 層の依存ルールを含むチェック
 - [x] パートごとの採譜（ギター・5 弦ベースはタブ譜、歌・ピアノなどはピアノロール）、感度の切り替え
 - [x] パートごとのミュート／ソロ／音量、再生速度変更、タブ譜クリックで頭出し
 - [x] GuitarSet での精度評価と調整（採譜 F 値 0.77 → 0.81、運指 68.6% → 73.5%。[詳細](docs/USER_GUIDE.md#7-精度の目安)）
-- [ ] ジョブの永続化（現在はサーバー再起動で消える）
-- [ ] コード進行の推定、ループ再生、キー変更
+- [x] ジョブの永続化（解析結果を JSON で保存し、再起動後も一覧から開ける。再解析ボタン付き）
+- [x] 拍・小節頭・コード進行の推定、歌詞の自動認識（タブ譜の上にコード、下に歌詞を同じ拍で表示）
+- [x] ベース専用の採譜（単音の音程追跡 + 弾き直し検出。合成ベースで F 値 0.69〜0.77 → 0.92〜0.97）
+- [ ] ループ再生、キー変更
 - [ ] Guitar Pro / MusicXML への書き出し

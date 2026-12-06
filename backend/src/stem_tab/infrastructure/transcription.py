@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -127,6 +128,7 @@ class BasicPitchTranscriber:
     def __init__(self, params: dict[Sensitivity, BasicPitchParams] | None = None) -> None:
         self.params = params or SENSITIVITY_PARAMS
         self._model = None
+        self._lock = threading.Lock()  # 複数パートを同時に採譜しても、モデルの読み込みは 1 回だけ
 
     def transcribe(self, audio: Path, pitch_range: tuple[int, int] | None = None,
                    sensitivity: Sensitivity = Sensitivity.NORMAL) -> list[Note]:
@@ -142,8 +144,9 @@ class BasicPitchTranscriber:
         from basic_pitch import ICASSP_2022_MODEL_PATH
         from basic_pitch.inference import Model, run_inference
 
-        if self._model is None:
-            self._model = Model(ICASSP_2022_MODEL_PATH)
+        with self._lock:
+            if self._model is None:
+                self._model = Model(ICASSP_2022_MODEL_PATH)
         output = run_inference(audio, self._model)
         np.savez_compressed(cache, **output)
         return output

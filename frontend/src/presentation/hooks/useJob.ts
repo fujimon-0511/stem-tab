@@ -28,24 +28,40 @@ export function useJob() {
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  const submit = useCallback(
-    async (file: File, options: SubmitOptions) => {
+  /** start で受け付けたジョブを、終わるまで見守る */
+  const follow = useCallback(
+    async (start: () => Promise<Job>) => {
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
       setError(null)
       setBusy(true)
       try {
-        const created = await gateway.submit(file, options)
-        setJob(created)
-        await watchJob(gateway, created.id, setJob, { signal: controller.signal })
+        const started = await start()
+        if (controller.signal.aborted) return
+        setJob(started)
+        await watchJob(gateway, started.id, setJob, { signal: controller.signal })
       } catch (e) {
-        setError(message(e))
+        if (!controller.signal.aborted) setError(message(e))
       } finally {
         if (!controller.signal.aborted) setBusy(false)
       }
     },
     [gateway],
+  )
+
+  const submit = useCallback(
+    (file: File, options: SubmitOptions) => follow(() => gateway.submit(file, options)),
+    [follow, gateway],
+  )
+
+  /** 解析済みの曲を開く（処理中なら終わるまで見守る） */
+  const open = useCallback((id: string) => follow(() => gateway.get(id)), [follow, gateway])
+
+  /** 保存してある元音源から、最初から解析し直す */
+  const reprocess = useCallback(
+    (id: string) => follow(() => gateway.reprocess(id)),
+    [follow, gateway],
   )
 
   const [updating, setUpdating] = useState(false)
@@ -72,5 +88,26 @@ export function useJob() {
     setBusy(false)
   }, [])
 
-  return { job, error, busy, updating, submit, updatePart, reset }
+  return { job, error, busy, updating, submit, open, reprocess, updatePart, reset }
+}
+
+/** 解析済みの曲の一覧（新しい順）。reload で取り直す。 */
+export function useJobList() {
+  const gateway = useGateway()
+  const [jobs, setJobs] = useState<Job[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const reload = useCallback(() => {
+    gateway.list().then(
+      (list) => {
+        setJobs(list)
+        setError(null)
+      },
+      (e) => setError(message(e)),
+    )
+  }, [gateway])
+
+  useEffect(reload, [reload])
+
+  return { jobs, error, reload }
 }

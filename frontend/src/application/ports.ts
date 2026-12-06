@@ -5,6 +5,8 @@ export interface Capabilities {
   separator: string
   transcriber: string
   analyzer: string
+  bassTranscriber: string
+  lyrics: string
   instruments: Instrument[]
   sensitivities: Sensitivity[]
   tuningPresets: Record<string, Tuning>
@@ -29,6 +31,8 @@ export interface JobGateway {
   submit(file: File, options: SubmitOptions): Promise<Job>
   get(id: string): Promise<Job>
   list(): Promise<Job[]>
+  /** 保存してある元音源から、パート分離からやり直す */
+  reprocess(id: string): Promise<Job>
   updatePart(id: string, stem: StemType, change: PartChange): Promise<Job>
   stemUrl(id: string, stem: StemType): string
 }

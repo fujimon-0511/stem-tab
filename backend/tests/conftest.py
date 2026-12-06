@@ -50,7 +50,7 @@ class FakeTranscriber:
 class FakeAnalyzer:
     name = "fake"
 
-    def analyze(self, audio: Path) -> AnalysisResult:
+    def analyze(self, audio: Path, stems=None) -> AnalysisResult:
         return AnalysisResult(tempo_bpm=120.0, key="E minor")
 
 

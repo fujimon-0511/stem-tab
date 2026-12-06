@@ -1,5 +1,5 @@
 import type { Capabilities, JobGateway, PartChange, SubmitOptions } from '../application/ports'
-import type { Job, JobStatus, Part, PlainNote, StemType } from '../domain/job'
+import type { Analysis, Job, JobStatus, Part, PlainNote, StemType } from '../domain/job'
 import type { Sensitivity, Tuning } from '../domain/music'
 import type { TabNote } from '../domain/tablature'
 
@@ -10,7 +10,7 @@ const PRESETS: Record<string, Tuning> = {
   'bass-4-standard': { name: '4-string', strings: [43, 38, 33, 28], maxFret: 20 },
 }
 
-const STAGES: JobStatus[] = ['pending', 'separating', 'analyzing', 'transcribing', 'arranging', 'completed']
+const STAGES: JobStatus[] = ['pending', 'separating', 'analyzing', 'transcribing', 'lyrics', 'arranging', 'completed']
 const TEMPO = 100
 
 // デモ用のフレーズ（弦, フレット）: 5 フレットの A マイナーペンタトニック
@@ -60,6 +60,22 @@ function synthWav(notes: PlainNote[], rate = 22050): Blob {
   return new Blob([header, samples], { type: 'audio/wav' })
 }
 
+/** デモ用の解析結果: 4 小節分の拍、1 小節ごとのコード、拍ごとの歌詞 */
+function demoAnalysis(): Analysis {
+  const beat = 60 / TEMPO
+  const bars = 4
+  const beats = Array.from({ length: bars * 4 + 1 }, (_, i) => i * beat)
+  const chordNames = ['Am', 'C', 'G', 'Am']
+  const words = ['ゆ', 'め', 'の', 'な', 'か', 'で', 'う', 'た', 'う']
+  return {
+    tempoBpm: TEMPO,
+    key: 'A minor',
+    grid: { beats, barStarts: Array.from({ length: bars }, (_, i) => i * 4), subdivision: 4 },
+    chords: chordNames.map((label, i) => ({ start: i * 4 * beat, end: (i + 1) * 4 * beat, label })),
+    lyrics: words.map((text, i) => ({ start: i * beat, end: (i + 0.9) * beat, text })),
+  }
+}
+
 // 歌のデモ: A4 から下がるメロディ
 const MELODY = [69, 67, 64, 62, 64, 67, 69, 72]
 
@@ -84,6 +100,8 @@ export class MockJobGateway implements JobGateway {
       separator: 'mock',
       transcriber: 'mock',
       analyzer: 'mock',
+      bassTranscriber: 'mock',
+      lyrics: 'mock',
       instruments: ['guitar', 'bass'],
       sensitivities: ['strict', 'normal', 'sensitive'],
       tuningPresets: PRESETS,
@@ -101,6 +119,7 @@ export class MockJobGateway implements JobGateway {
       mainPart: null,
       parts: [],
       error: null,
+      canReprocess: false,
       createdAt: new Date(),
     }
     this.records.set(job.id, { job, submittedAt: Date.now(), tuningPreset })
@@ -117,12 +136,22 @@ export class MockJobGateway implements JobGateway {
     const status = STAGES[Math.min(STAGES.length - 1, Math.floor(elapsed))]
     const job = record.job
     job.status = status
+    job.canReprocess = status === 'completed'
     if (status === 'completed' && job.parts.length === 0) this.finish(record)
     return structuredClone(job)
   }
 
   async list(): Promise<Job[]> {
-    return Promise.all([...this.records.keys()].map((id) => this.get(id)))
+    const jobs = await Promise.all([...this.records.keys()].map((id) => this.get(id)))
+    return jobs.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+  }
+
+  async reprocess(id: string): Promise<Job> {
+    const record = this.records.get(id)
+    if (!record) throw new Error(`ジョブが見つかりません: ${id}`)
+    Object.assign(record.job, { status: 'pending', stems: [], analysis: null, mainPart: null, parts: [], error: null })
+    record.submittedAt = Date.now()
+    return structuredClone(record.job)
   }
 
   async updatePart(id: string, stem: StemType, { tuningPreset, sensitivity }: PartChange): Promise<Job> {
@@ -170,7 +199,7 @@ export class MockJobGateway implements JobGateway {
     const step = 60 / TEMPO
     const melody = MELODY.map((pitch, i) => ({ pitch, start: i * step, duration: step * 0.9 }))
     job.stems = ['vocals', 'drums', 'bass', 'guitar', 'other']
-    job.analysis = { tempoBpm: TEMPO, key: 'A minor' }
+    job.analysis = demoAnalysis()
     job.parts = [
       tabPart('guitar', 'guitar'),
       tabPart('bass', 'bass'),
